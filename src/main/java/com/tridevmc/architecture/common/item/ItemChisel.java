@@ -26,6 +26,7 @@ package com.tridevmc.architecture.common.item;
 
 import com.tridevmc.architecture.common.block.BlockShape;
 import com.tridevmc.architecture.common.block.BlockWindow;
+import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.legacy.common.block.LegacyBlockHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -52,8 +53,8 @@ public class ItemChisel extends Item {
         var pos = context.getClickedPos();
         var player = context.getPlayer();
         var state = world.getBlockState(pos);
-        if (player != null && state.getBlock() instanceof BlockWindow window && state.getValue(BlockWindow.GLAZED)) {
-            return window.removeGlass(state, world, pos, player);
+        if (player != null && state instanceof BlockStateShape shapeState && state.getBlock() instanceof BlockWindow window) {
+            return window.chisel(shapeState, world, pos, player, context.getClickLocation(), context.getClickedFace());
         }
         if (player != null && state.getBlock() instanceof BlockShape<?> shape) {
             return shape.removeCladding(world, pos, player);

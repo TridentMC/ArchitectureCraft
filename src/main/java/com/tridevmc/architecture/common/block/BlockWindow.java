@@ -4,16 +4,26 @@ import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
 import com.tridevmc.architecture.common.block.state.BlockStateArchitecture;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.common.shape.EnumShape;
+import com.tridevmc.architecture.common.shape.orientation.EnumTurn;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertyAxis;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertyFacing;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertySpin;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertyTurn;
+import com.tridevmc.architecture.core.math.ITrans3;
 import com.tridevmc.architecture.core.model.mesh.IPart;
 import com.tridevmc.architecture.core.model.mesh.PolygonData;
 import com.tridevmc.architecture.core.physics.AABB;
+import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -22,8 +32,13 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public final class BlockWindow extends BlockShape<BlockWindow> {
@@ -39,6 +54,12 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
             "edge.south", "edge.west", "post", "post.down", "post.up",
             "corner.inner.down_south", "corner.inner.down_west",
             "corner.inner.up_south", "corner.inner.up_west");
+
+    private record Layout(BlockStateShape state, ImmutableList<String> parts) {
+    }
+
+    private final Map<Layout, VoxelShape> connectedBounds = CacheBuilder.newBuilder().maximumSize(256)
+            .<Layout, VoxelShape>build().asMap();
 
     public BlockWindow(EnumShape shape) {
         super(shape);
@@ -76,14 +97,79 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
         return parts.build();
     }
 
+    public ImmutableList<IPart<String, PolygonData>> getMeshPartsForState(BlockGetter level, BlockPos pos,
+                                                                          BlockStateShape state) {
+        var parts = WindowConnections.parts(level, pos, state);
+        return parts == null ? this.getMeshPartsForState(state) : this.meshParts(state, parts);
+    }
+
+    private ImmutableList<IPart<String, PolygonData>> meshParts(BlockStateShape state, ImmutableList<String> names) {
+        var mesh = this.getMeshForState(state);
+        return names.stream().map(mesh::getPart).collect(ImmutableList.toImmutableList());
+    }
+
+    @Override
+    public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
+        var state = super.getStateForPlacement(context);
+        var player = context.getPlayer();
+        var pos = context.getClickedPos();
+        var face = context.getClickedFace();
+        var level = context.getLevel();
+        if (state == null || player == null || player.isSecondaryUseActive() || context.replacingClickedOnBlock()
+                || !(level.getBlockState(pos.relative(face.getOpposite())) instanceof BlockStateShape neighbor)) {
+            return state;
+        }
+        if (this.getShape() == EnumShape.WINDOW_CORNER) {
+            if (WindowConnections.cornerSpine(neighbor, face)) {
+                return state.setValue(ShapeOrientationPropertyFacing.INSTANCE, neighbor.getValue(ShapeOrientationPropertyFacing.INSTANCE))
+                        .setValue(ShapeOrientationPropertySpin.INSTANCE, neighbor.getValue(ShapeOrientationPropertySpin.INSTANCE));
+            }
+        } else {
+            var plane = WindowConnections.planeAt(neighbor, face);
+            if (plane != null) {
+                state = state.setValue(ShapeOrientationPropertyAxis.INSTANCE, plane);
+                var turn = ShapeOrientationPropertyTurn.INSTANCE;
+                if (state instanceof BlockStateShape mullion && state.hasProperty(turn)) {
+                    var unturned = (BlockStateShape) mullion.setValue(turn, EnumTurn.UNTURNED);
+                    var height = neighbor.getTransform().transformDirection(Direction.UP).getAxis();
+                    var current = unturned.getTransform().transformDirection(Direction.UP).getAxis();
+                    return unturned.setValue(turn, current == height ? EnumTurn.UNTURNED : EnumTurn.TURNED);
+                }
+            }
+        }
+        return state;
+    }
+
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        if (!(state instanceof BlockStateShape shapeState)) {
+            return super.getCollisionShape(state, level, pos, context);
+        }
+        var names = WindowConnections.parts(level, pos, shapeState);
+        if (names == null) {
+            return super.getCollisionShape(state, level, pos, context);
+        }
+        return this.connectedBounds.computeIfAbsent(new Layout(shapeState, names), layout -> {
+            var bounds = Shapes.empty();
+            for (var box : this.boxes(this.meshParts(layout.state(), layout.parts()), layout.state().getTransform())) {
+                bounds = Shapes.or(bounds, Shapes.create(box.toMC()));
+            }
+            return bounds;
+        });
+    }
+
     @Override
     public CompletableFuture<ImmutableList<AABB>> getBoxesForState(BlockStateArchitecture state) {
         if (!(state instanceof BlockStateShape shapeState)) {
             return CompletableFuture.completedFuture(DEFAULT_BOX);
         }
+        return CompletableFuture.completedFuture(this.boxes(this.getMeshPartsForState(shapeState),
+                this.getTransformForState(shapeState)));
+    }
+
+    private ImmutableList<AABB> boxes(ImmutableList<IPart<String, PolygonData>> parts, ITrans3 transform) {
         var boxes = ImmutableList.<AABB>builder();
-        var transform = this.getTransformForState(shapeState);
-        for (var part : this.getMeshPartsForState(shapeState)) {
+        for (var part : parts) {
             if (this.getShape() == EnumShape.WINDOW_CORNER && part.getId().equals("glass")) {
                 // Each pane gets its own box so the open corner stays passable.
                 boxes.add(transform.transformAABB(new AABB(0, 0, 15 / 32D, 17 / 32D, 1, 17 / 32D)));
@@ -92,7 +178,7 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
                 boxes.add(transform.transformAABB(part.getBounds()));
             }
         }
-        return CompletableFuture.completedFuture(boxes.build());
+        return boxes.build();
     }
 
     @Override
@@ -114,7 +200,39 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
         return InteractionResult.SUCCESS;
     }
 
-    public InteractionResult removeGlass(BlockState state, Level level, BlockPos pos, Player player) {
+    public InteractionResult chisel(BlockStateShape state, Level level, BlockPos pos, Player player, Vec3 point, Direction face) {
+        var local = point.subtract(Vec3.atCenterOf(pos));
+        var distance = 3 / 8D;
+        Direction edge = null;
+        for (var side : Direction.values()) {
+            var toward = local.dot(side.getUnitVec3());
+            if (side != face && toward >= distance && (WindowConnections.planeAt(state, side) != null
+                    || WindowConnections.cornerSpine(state, side))) {
+                edge = side;
+                distance = toward;
+            }
+        }
+        if (edge == null) {
+            return this.removeGlass(state, level, pos, player);
+        }
+        var here = BlockEntityShape.getAt(level, pos);
+        var there = WindowConnections.compatibleNeighbor(level, pos, state, edge) == null
+                ? null : BlockEntityShape.getAt(level, pos.relative(edge));
+        if (here == null) {
+            return InteractionResult.PASS;
+        }
+        if (!level.isClientSide()) {
+            var opposite = edge.getOpposite();
+            var disabled = !here.isConnectionDisabled(edge) && (there == null || !there.isConnectionDisabled(opposite));
+            here.setConnectionDisabled(edge, disabled);
+            if (there != null) {
+                there.setConnectionDisabled(opposite, disabled);
+            }
+        }
+        return InteractionResult.SUCCESS;
+    }
+
+    private InteractionResult removeGlass(BlockState state, Level level, BlockPos pos, Player player) {
         if (!state.getValue(GLAZED) || !(level.getBlockEntity(pos) instanceof BlockEntityShape window)) {
             return InteractionResult.PASS;
         }
