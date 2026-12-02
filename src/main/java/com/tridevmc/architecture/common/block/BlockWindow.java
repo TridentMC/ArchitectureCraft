@@ -35,8 +35,8 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
             "corner.inner.up_east", "corner.inner.up_west");
     private static final ImmutableList<String> CORNER_PARTS = ImmutableList.of(
             "edge.south", "edge.west", "post", "post.down", "post.up",
-            "corner.outer.down_south", "corner.outer.down_west",
-            "corner.outer.up_south", "corner.outer.up_west");
+            "corner.inner.down_south", "corner.inner.down_west",
+            "corner.inner.up_south", "corner.inner.up_west");
 
     public BlockWindow(EnumShape shape) {
         super(shape);
