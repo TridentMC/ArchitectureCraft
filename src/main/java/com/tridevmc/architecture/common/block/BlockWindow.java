@@ -120,9 +120,10 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
             return state;
         }
         if (this.getShape() == EnumShape.WINDOW_CORNER) {
-            if (WindowConnections.cornerSpine(neighbor, face)) {
-                return state.setValue(ShapeOrientationPropertyFacing.INSTANCE, neighbor.getValue(ShapeOrientationPropertyFacing.INSTANCE))
-                        .setValue(ShapeOrientationPropertySpin.INSTANCE, neighbor.getValue(ShapeOrientationPropertySpin.INSTANCE));
+            var corner = WindowConnections.cornerForPlacement(level, pos, neighbor, face);
+            if (corner != null) {
+                return state.setValue(ShapeOrientationPropertyFacing.INSTANCE, corner.getValue(ShapeOrientationPropertyFacing.INSTANCE))
+                        .setValue(ShapeOrientationPropertySpin.INSTANCE, corner.getValue(ShapeOrientationPropertySpin.INSTANCE));
             }
         } else {
             var plane = WindowConnections.planeAt(neighbor, face);
