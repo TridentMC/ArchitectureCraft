@@ -18,6 +18,10 @@ import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StainedGlassBlock;
+import net.minecraft.world.level.block.state.BlockState;
 
 public class ContainerSawbench extends CompoundContainerMenu {
 
@@ -26,6 +30,7 @@ public class ContainerSawbench extends CompoundContainerMenu {
     private final Container sawbenchInventory = new SimpleContainer(2);
     private final ContainerLevelAccess access;
     private final DataSlot selectedShapeIndex = DataSlot.standalone();
+    private boolean resultPaid;
 
     public ContainerSawbench(Inventory playerInv, int id, ContainerLevelAccess access) {
         super(ArchitectureMod.CONTENT.universalMenuType, id);
@@ -91,20 +96,35 @@ public class ContainerSawbench extends CompoundContainerMenu {
     }
 
     private void updateResult() {
-        ItemStack inputStack = this.sawbenchInventory.getItem(0);
-
-        var selectedShape = this.getSelectedShape();
-        if (inputStack.isEmpty() || selectedShape == null) {
-            this.sawbenchInventory.setItem(1, ItemStack.EMPTY);
+        if (this.resultPaid) {
             return;
         }
-
-        // Get the block state from the input item
-        if (inputStack.getItem() instanceof BlockItem blockItem) {
-            var blockState = blockItem.getBlock().defaultBlockState();
-            var outputStack = ItemShape.createStack(selectedShape, blockState, 1);
-            this.sawbenchInventory.setItem(1, outputStack);
+        var input = this.sawbenchInventory.getItem(0);
+        var shape = this.getSelectedShape();
+        var material = getInputMaterial(input);
+        var result = ItemStack.EMPTY;
+        if (shape != null && material != null && input.getCount() >= materialCost(shape, material)) {
+            result = ItemShape.createStack(shape, material, shape.getItemsProduced());
         }
+        this.sawbenchInventory.setItem(1, result);
+    }
+
+    @Nullable
+    private static BlockState getInputMaterial(ItemStack stack) {
+        if (!(stack.getItem() instanceof BlockItem item)) {
+            return null;
+        }
+        var block = item.getBlock();
+        var state = block.defaultBlockState();
+        if (block == Blocks.GLASS || block instanceof StainedGlassBlock || block instanceof SlabBlock
+                || state.isSolidRender() && !state.hasBlockEntity()) {
+            return state;
+        }
+        return null;
+    }
+
+    private static int materialCost(EnumShape shape, BlockState material) {
+        return shape.getMaterialCost() * (material.getBlock() instanceof SlabBlock ? 2 : 1);
     }
 
     @Override
@@ -133,7 +153,7 @@ public class ContainerSawbench extends CompoundContainerMenu {
                 }
             } else {
                 // From player inventory - try to put in input
-                if (slotStack.getItem() instanceof BlockItem) {
+                if (getInputMaterial(slotStack) != null) {
                     if (!this.moveItemStackTo(slotStack, 0, 1, false)) {
                         return ItemStack.EMPTY;
                     }
@@ -167,8 +187,9 @@ public class ContainerSawbench extends CompoundContainerMenu {
     public void removed(@NotNull Player player) {
         super.removed(player);
         this.access.execute((level, pos) -> {
-            // The result is a preview; only the unspent input belongs to the player.
-            this.sawbenchInventory.removeItemNoUpdate(1);
+            if (!this.resultPaid) {
+                this.sawbenchInventory.removeItemNoUpdate(1);
+            }
             this.clearContainer(player, this.sawbenchInventory);
         });
     }
@@ -180,7 +201,7 @@ public class ContainerSawbench extends CompoundContainerMenu {
 
         @Override
         public boolean mayPlace(@NotNull ItemStack stack) {
-            return stack.getItem() instanceof BlockItem;
+            return getInputMaterial(stack) != null;
         }
 
         @Override
@@ -202,12 +223,18 @@ public class ContainerSawbench extends CompoundContainerMenu {
 
         @Override
         public void onTake(@NotNull Player player, @NotNull ItemStack stack) {
-            // Consume one item from input slot
-            ItemStack inputStack = ContainerSawbench.this.sawbenchInventory.getItem(0);
-            if (!inputStack.isEmpty()) {
-                inputStack.shrink(1);
+            var menu = ContainerSawbench.this;
+            if (!menu.resultPaid) {
+                var input = menu.sawbenchInventory.getItem(0);
+                var material = getInputMaterial(input);
+                var shape = menu.getSelectedShape();
+                if (material != null && shape != null) {
+                    input.shrink(materialCost(shape, material));
+                }
             }
-            ContainerSawbench.this.updateResult();
+            // A partial pickup leaves an already-paid batch in the result slot.
+            menu.resultPaid = !this.getItem().isEmpty();
+            menu.updateResult();
             super.onTake(player, stack);
         }
     }
