@@ -2,8 +2,32 @@ package com.tridevmc.architecture.common.shape;
 
 import com.tridevmc.architecture.common.ArchitectureMod;
 import com.tridevmc.architecture.common.block.BlockArchitecture;
-import com.tridevmc.architecture.common.shape.placement.*;
-import com.tridevmc.architecture.common.shape.transformation.*;
+import com.tridevmc.architecture.common.shape.placement.IShapePlacementLogic;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicCladding;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicBanister;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicConnected;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicFacingWithFlip;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicFacingWithFlipAndTurn;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicFacingWithTurn;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicOnAxis;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicOnFace;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicPointedByPlacedFace;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicRounded;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicSlab;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicStairLike;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicStatic;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicWindow;
+import com.tridevmc.architecture.common.shape.transformation.IShapeTransformationResolver;
+import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverCladding;
+import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverBanister;
+import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverFacingWithFlip;
+import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverFacingWithFlipAndTurn;
+import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverFacingWithTurn;
+import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverOnAxis;
+import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverPointed;
+import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverPointedWithSpin;
+import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverSlab;
+import com.tridevmc.architecture.core.math.IMatrix4Immutable;
 import com.tridevmc.architecture.core.math.ITrans3;
 import com.tridevmc.architecture.core.model.mesh.IMesh;
 import com.tridevmc.architecture.core.model.mesh.PolygonData;
@@ -20,9 +44,9 @@ public enum EnumShape {
 
     SLAB("slab", ShapePlacementLogicSlab.INSTANCE, ShapeTransformationResolverSlab.INSTANCE),
 
-    STAIRS("stairs", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    STAIRS_OUTER_CORNER("stairs_outer_corner", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    STAIRS_INNER_CORNER("stairs_inner_corner", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    STAIRS("stairs", ShapePlacementLogicConnected.STAIRS, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    STAIRS_OUTER_CORNER("stairs_outer_corner", ShapePlacementLogicConnected.STAIRS_OUTER_CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    STAIRS_INNER_CORNER("stairs_inner_corner", ShapePlacementLogicConnected.STAIRS_INNER_CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
     STAIRS_SMART("stairs_smart", null, null),
 
     PILLAR("pillar", ShapePlacementLogicOnAxis.INSTANCE, ShapeTransformationResolverOnAxis.INSTANCE),
@@ -31,55 +55,61 @@ public enum EnumShape {
 
     CYLINDER("cylinder", ShapePlacementLogicOnAxis.INSTANCE, ShapeTransformationResolverOnAxis.INSTANCE),
     CYLINDER_HALF("cylinder_half", ShapePlacementLogicFacingWithFlipAndTurn.INSTANCE, ShapeTransformationResolverFacingWithFlipAndTurn.INSTANCE),
-    CYLINDER_QUARTER("cylinder_quarter", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    CYLINDER_LARGE_QUARTER("cylinder_large_quarter", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    ANTICYLINDER_LARGE_QUARTER("anticylinder_large_quarter", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    CYLINDER_QUARTER("cylinder_quarter", ShapePlacementLogicRounded.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    CYLINDER_LARGE_QUARTER("cylinder_large_quarter", ShapePlacementLogicRounded.CORNER, orientation -> ITrans3.ofImmutable(
+            ShapeTransformationResolverPointedWithSpin.INSTANCE.resolve(orientation).matrix().asMutable()
+                    .mul(IMatrix4Immutable.ofRotationXYZ(0.5, 0.5, 0.5, -90, 0, 0)))),
+    ANTICYLINDER_LARGE_QUARTER("anticylinder_large_quarter", ShapePlacementLogicRounded.CORNER, orientation -> ITrans3.ofImmutable(
+            ShapeTransformationResolverPointedWithSpin.INSTANCE.resolve(orientation).matrix().asMutable()
+                    .mul(IMatrix4Immutable.ofRotationXYZ(0.5, 0.5, 0.5, -90, 0, 0)))),
 
     SPHERE_FULL("sphere_full", ShapePlacementLogicStatic.INSTANCE, (s) -> ITrans3.ofIdentity()),
     SPHERE_HALF("sphere_half", ShapePlacementLogicFacingWithFlip.INSTANCE, ShapeTransformationResolverFacingWithFlip.INSTANCE),
-    SPHERE_QUARTER("sphere_quarter", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    SPHERE_EIGHTH("sphere_eighth", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    SPHERE_EIGHTH_LARGE("sphere_eighth_large", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    SPHERE_EIGHTH_LARGE_REV("sphere_eighth_large_rev", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    SPHERE_QUARTER("sphere_quarter", ShapePlacementLogicRounded.EDGE, orientation -> ITrans3.ofImmutable(
+            ShapeTransformationResolverPointedWithSpin.INSTANCE.resolve(orientation).matrix().asMutable()
+                    .mul(IMatrix4Immutable.ofRotationXYZ(0.5, 0.5, 0.5, 180, 0, 0)))),
+    SPHERE_EIGHTH("sphere_eighth", ShapePlacementLogicOnFace.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    SPHERE_EIGHTH_LARGE("sphere_eighth_large", ShapePlacementLogicOnFace.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    SPHERE_EIGHTH_LARGE_REV("sphere_eighth_large_rev", ShapePlacementLogicRounded.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
 
     BEVELLED_OUTER_CORNER("bevelled_outer_corner", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
     BEVELLED_INNER_CORNER("bevelled_inner_corner", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
 
-    ROOF_TILE("roof_tile", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    ROOF_OUTER_CORNER("roof_outer_corner", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    ROOF_INNER_CORNER("roof_inner_corner", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    ROOF_RIDGE("roof_ridge", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ROOF_TILE("roof_tile", ShapePlacementLogicConnected.ROOF, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ROOF_OUTER_CORNER("roof_outer_corner", ShapePlacementLogicConnected.ROOF_OUTER_CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ROOF_INNER_CORNER("roof_inner_corner", ShapePlacementLogicConnected.ROOF_INNER_CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ROOF_RIDGE("roof_ridge", ShapePlacementLogicConnected.ROOF_RIDGE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
     ROOF_SMART_RIDGE("roof_smart_ridge", null, null),
-    ROOF_VALLEY("roof_valley", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ROOF_VALLEY("roof_valley", ShapePlacementLogicConnected.ROOF_VALLEY, ShapeTransformationResolverPointedWithSpin.INSTANCE),
     ROOF_SMART_VALLEY("roof_smart_valley", null, null),
 
     ROOF_OVERHANG("roof_overhang", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
     ROOF_OVERHANG_OUTER_CORNER("roof_overhang_outer_corner", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
     ROOF_OVERHANG_INNER_CORNER("roof_overhang_inner_corner", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    ROOF_OVERHANG_GABLE_LH("roof_overhang_gable_lh", null, null),
-    ROOF_OVERHANG_GABLE_RH("roof_overhang_gable_rh", null, null),
-    ROOF_OVERHANG_GABLE_END_LH("roof_overhang_gable_end_lh", null, null),
-    ROOF_OVERHANG_GABLE_END_RH("roof_overhang_gable_end_rh", null, null),
-    ROOF_OVERHANG_RIDGE("roof_overhang_ridge", null, null),
-    ROOF_OVERHANG_VALLEY("roof_overhang_valley", null, null),
+    ROOF_OVERHANG_GABLE_LH("roof_overhang_gable_lh", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ROOF_OVERHANG_GABLE_RH("roof_overhang_gable_rh", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ROOF_OVERHANG_GABLE_END_LH("roof_overhang_gable_end_lh", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ROOF_OVERHANG_GABLE_END_RH("roof_overhang_gable_end_rh", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ROOF_OVERHANG_RIDGE("roof_overhang_ridge", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ROOF_OVERHANG_VALLEY("roof_overhang_valley", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
 
     PILLAR_BASE("pillar_base", ShapePlacementLogicPointedByPlacedFace.INSTANCE, ShapeTransformationResolverPointed.INSTANCE),
     DORIC_CAPITAL("doric_capital", ShapePlacementLogicPointedByPlacedFace.INSTANCE, ShapeTransformationResolverPointed.INSTANCE),
-    IONIC_CAPITAL("ionic_capital", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    IONIC_CAPITAL("ionic_capital", ShapePlacementLogicOnFace.ALONG_LOOK, ShapeTransformationResolverPointedWithSpin.INSTANCE),
     CORINTHIAN_CAPITAL("corinthian_capital", ShapePlacementLogicPointedByPlacedFace.INSTANCE, ShapeTransformationResolverPointed.INSTANCE),
-    DORIC_TRIGLYPH("doric_triglyph", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    DORIC_TRIGLYPH_CORNER("doric_triglyph_corner", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    DORIC_METOPE("doric_metope", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    ARCHITRAVE("architrave", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    ARCHITRAVE_CORNER("architrave_corner", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    DORIC_TRIGLYPH("doric_triglyph", ShapePlacementLogicConnected.STRAIGHT, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    DORIC_TRIGLYPH_CORNER("doric_triglyph_corner", ShapePlacementLogicConnected.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    DORIC_METOPE("doric_metope", ShapePlacementLogicConnected.STRAIGHT, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ARCHITRAVE("architrave", ShapePlacementLogicConnected.STRAIGHT, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ARCHITRAVE_CORNER("architrave_corner", ShapePlacementLogicConnected.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
 
-    CORNICE_LH("cornice_lh", null, null),
-    CORNICE_RH("cornice_rh", null, null),
-    CORNICE_END_LH("cornice_end_lh", null, null),
-    CORNICE_END_RH("cornice_end_rh", null, null),
-    CORNICE_RIDGE("cornice_ridge", null, null),
-    CORNICE_VALLEY("cornice_valley", null, null),
-    CORNICE_BOTTOM("cornice_bottom", null, null),
+    CORNICE_LH("cornice_lh", ShapePlacementLogicStairLike.CORNICE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    CORNICE_RH("cornice_rh", ShapePlacementLogicStairLike.CORNICE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    CORNICE_END_LH("cornice_end_lh", ShapePlacementLogicStairLike.CORNICE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    CORNICE_END_RH("cornice_end_rh", ShapePlacementLogicStairLike.CORNICE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    CORNICE_RIDGE("cornice_ridge", ShapePlacementLogicStairLike.CORNICE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    CORNICE_VALLEY("cornice_valley", ShapePlacementLogicStairLike.CORNICE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    CORNICE_BOTTOM("cornice_bottom", ShapePlacementLogicStairLike.CORNICE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
 
     WINDOW_FRAME("window_frame", null, null),
     WINDOW_CORNER("window_corner", null, null),
@@ -88,38 +118,38 @@ public enum EnumShape {
     WINDOW_MULLION_SMART("window_mullion_smart", new ShapePlacementLogicWindow<>(), (s) -> ITrans3.ofIdentity()),
 
     ARCH_D1("arch_d1", ShapePlacementLogicFacingWithTurn.INSTANCE, ShapeTransformationResolverFacingWithTurn.INSTANCE),
-    ARCH_D2("arch_d2", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
-    ARCH_D3A("arch_d3a", null, null),
-    ARCH_D3B("arch_d3b", null, null),
-    ARCH_D3C("arch_d3c", null, null),
-    ARCH_D4A("arch_d4a", null, null),
-    ARCH_D4B("arch_d4b", null, null),
-    ARCH_D4C("arch_d4c", null, null),
+    ARCH_D2("arch_d2", ShapePlacementLogicOnFace.ARCH, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ARCH_D3A("arch_d3a", ShapePlacementLogicOnFace.ARCH, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ARCH_D3B("arch_d3b", ShapePlacementLogicOnFace.ARCH, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ARCH_D3C("arch_d3c", ShapePlacementLogicFacingWithTurn.INSTANCE, ShapeTransformationResolverFacingWithTurn.INSTANCE),
+    ARCH_D4A("arch_d4a", ShapePlacementLogicOnFace.ARCH, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ARCH_D4B("arch_d4b", ShapePlacementLogicOnFace.ARCH, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    ARCH_D4C("arch_d4c", ShapePlacementLogicOnFace.ARCH, ShapeTransformationResolverPointedWithSpin.INSTANCE),
 
-    BANISTER_PLAIN_BOTTOM("banister_plain_bottom", null, null),
-    BANISTER_PLAIN("banister_plain", null, null),
-    BANISTER_PLAIN_TOP("banister_plain_top", null, null),
-    BANISTER_PLAIN_END("banister_plain_end", null, null),
-    BANISTER_PLAIN_INNER_CORNER("banister_plain_inner_corner", null, null),
+    BANISTER_PLAIN_BOTTOM("banister_plain_bottom", ShapePlacementLogicBanister.INSTANCE, ShapeTransformationResolverBanister.INSTANCE),
+    BANISTER_PLAIN("banister_plain", ShapePlacementLogicBanister.INSTANCE, ShapeTransformationResolverBanister.INSTANCE),
+    BANISTER_PLAIN_TOP("banister_plain_top", ShapePlacementLogicBanister.INSTANCE, ShapeTransformationResolverBanister.INSTANCE),
+    BANISTER_PLAIN_END("banister_plain_end", ShapePlacementLogicBanister.INSTANCE, ShapeTransformationResolverBanister.INSTANCE),
+    BANISTER_PLAIN_INNER_CORNER("banister_plain_inner_corner", ShapePlacementLogicOnFace.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
 
-    BANISTER_FANCY_BOTTOM("banister_fancy_bottom", null, null),
-    BANISTER_FANCY("banister_fancy", null, null),
-    BANISTER_FANCY_TOP("banister_fancy_top", null, null),
-    BANISTER_FANCY_END("banister_fancy_end", null, null),
-    BANISTER_FANCY_NEWEL_TALL("banister_fancy_newel_tall", null, null),
+    BANISTER_FANCY_BOTTOM("banister_fancy_bottom", ShapePlacementLogicBanister.INSTANCE, ShapeTransformationResolverBanister.INSTANCE),
+    BANISTER_FANCY("banister_fancy", ShapePlacementLogicBanister.INSTANCE, ShapeTransformationResolverBanister.INSTANCE),
+    BANISTER_FANCY_TOP("banister_fancy_top", ShapePlacementLogicBanister.INSTANCE, ShapeTransformationResolverBanister.INSTANCE),
+    BANISTER_FANCY_END("banister_fancy_end", ShapePlacementLogicBanister.INSTANCE, ShapeTransformationResolverBanister.INSTANCE),
+    BANISTER_FANCY_NEWEL_TALL("banister_fancy_newel_tall", ShapePlacementLogicOnFace.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
 
-    BALUSTRADE_PLAIN("balustrade_plain", null, null),
-    BALUSTRADE_PLAIN_OUTER_CORNER("balustrade_plain_outer_corner", null, null),
-    BALUSTRADE_PLAIN_INNER_CORNER("balustrade_plain_inner_corner", null, null),
-    BALUSTRADE_PLAIN_WITH_NEWEL("balustrade_plain_with_newel", null, null),
-    BALUSTRADE_PLAIN_END("balustrade_plain_end", null, null),
+    BALUSTRADE_PLAIN("balustrade_plain", ShapePlacementLogicOnFace.EDGE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    BALUSTRADE_PLAIN_OUTER_CORNER("balustrade_plain_outer_corner", ShapePlacementLogicOnFace.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    BALUSTRADE_PLAIN_INNER_CORNER("balustrade_plain_inner_corner", ShapePlacementLogicOnFace.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    BALUSTRADE_PLAIN_WITH_NEWEL("balustrade_plain_with_newel", ShapePlacementLogicOnFace.EDGE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    BALUSTRADE_PLAIN_END("balustrade_plain_end", ShapePlacementLogicBanister.INSTANCE, ShapeTransformationResolverBanister.INSTANCE),
 
-    BALUSTRADE_FANCY("balustrade_fancy", null, null),
-    BALUSTRADE_FANCY_OUTER_CORNER("balustrade_fancy_outer_corner", null, null),
-    BALUSTRADE_FANCY_WITH_NEWEL("balustrade_fancy_with_newel", null, null),
-    BALUSTRADE_FANCY_NEWEL("balustrade_fancy_newel", null, null),
+    BALUSTRADE_FANCY("balustrade_fancy", ShapePlacementLogicOnFace.EDGE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    BALUSTRADE_FANCY_OUTER_CORNER("balustrade_fancy_outer_corner", ShapePlacementLogicOnFace.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    BALUSTRADE_FANCY_WITH_NEWEL("balustrade_fancy_with_newel", ShapePlacementLogicOnFace.EDGE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
+    BALUSTRADE_FANCY_NEWEL("balustrade_fancy_newel", ShapePlacementLogicOnFace.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE),
 
-    CLADDING_SHEET("cladding_sheet", null, null);
+    CLADDING_SHEET("cladding_sheet", ShapePlacementLogicCladding.INSTANCE, ShapeTransformationResolverCladding.INSTANCE);
 
 
     private static final Map<String, EnumShape> NAME_LOOKUP = Arrays.stream(values())
@@ -174,7 +204,7 @@ public enum EnumShape {
     }
 
     public Identifier getAssetLocation() {
-        return Identifier.fromNamespaceAndPath(ArchitectureMod.MOD_ID, String.format("shape/%s.objson", this.name));
+        return Identifier.fromNamespaceAndPath(ArchitectureMod.MOD_ID, String.format("shape/%s.objson", this == CLADDING_SHEET ? "cladding" : this.name));
     }
 
     public String getLocalizationKey() {
