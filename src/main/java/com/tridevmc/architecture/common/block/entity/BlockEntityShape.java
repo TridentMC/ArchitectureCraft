@@ -73,7 +73,11 @@ public class BlockEntityShape extends BlockEntityArchitecture {
         super.loadAdditional(tag);
 
         this.baseMaterialState = Block.stateById(tag.getIntOr("BaseMaterialState", 0));
-        this.secondaryMaterialState = Optional.of(tag.getIntOr("SecondaryMaterialState", 0)).filter(id -> id != -1).map(Block::stateById).orElse(null);
+        this.secondaryMaterialState = Optional.of(tag.getIntOr("SecondaryMaterialState", -1))
+                .filter(id -> id != -1).map(Block::stateById).filter(state -> !state.isAir()).orElse(null);
+        if (this.level != null) {
+            this.level.getChunkSource().getLightEngine().checkBlock(this.worldPosition);
+        }
         if (this.level != null && this.level.isClientSide()) {
             this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
         }
@@ -98,6 +102,7 @@ public class BlockEntityShape extends BlockEntityArchitecture {
         this.baseMaterialState = baseMaterialState;
         this.setChanged();
         if (this.level != null) {
+            this.level.getChunkSource().getLightEngine().checkBlock(this.worldPosition);
             this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
         }
         return this;
