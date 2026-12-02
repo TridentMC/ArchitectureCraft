@@ -143,6 +143,27 @@ final class WindowConnections {
         return plane == side.getAxis() ? null : plane;
     }
 
+    static @Nullable BlockStateShape cornerForPlacement(BlockGetter level, BlockPos pos, BlockStateShape neighbor,
+                                                        Direction face) {
+        if (cornerSpine(neighbor, face)) {
+            return neighbor;
+        }
+        if (planeAt(neighbor, face) == null) {
+            return null;
+        }
+        var transform = neighbor.getTransform();
+        var along = transform.transformDirection(Direction.UP);
+        if (along.getAxis() == face.getAxis()) {
+            along = transform.transformDirection(Direction.EAST);
+        }
+        for (var end : List.of(along.getOpposite(), along)) {
+            if (level.getBlockState(pos.relative(end)) instanceof BlockStateShape corner && cornerSpine(corner, end)) {
+                return corner;
+            }
+        }
+        return null;
+    }
+
     static boolean cornerSpine(BlockStateShape state, Direction side) {
         return state.getBlock() instanceof BlockWindow window && window.getShape() == EnumShape.WINDOW_CORNER
                 && state.getTransform().transformDirection(Direction.UP).getAxis() == side.getAxis();
