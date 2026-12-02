@@ -1,13 +1,16 @@
 package com.tridevmc.architecture.client.render.model.impl;
 
 import com.google.common.collect.Maps;
+import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainer;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainerProviderMesh;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainerProviderMeshCached;
 import com.tridevmc.architecture.client.render.model.baked.IBakedQuadContainer;
 import com.tridevmc.architecture.client.render.model.resolver.IModelResolver;
 import com.tridevmc.architecture.client.render.model.resolver.IQuadMetadataResolver;
 import com.tridevmc.architecture.client.render.model.resolver.functional.FunctionalQuadMetadataResolver;
+import com.tridevmc.architecture.common.block.BlockWindow;
 import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
+import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.common.item.ItemShape;
 import com.tridevmc.architecture.common.shape.EnumShape;
 import com.tridevmc.architecture.common.shape.ShapeMeshes;
@@ -16,6 +19,7 @@ import com.tridevmc.architecture.core.model.mesh.PolygonData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Blocks;
@@ -81,12 +85,37 @@ public class ModelResolverShapeGeneric implements IModelResolver<PolygonData> {
     @Override
     public IBakedQuadContainer getQuads(BlockGetter level, BlockPos pos, BlockState state,
                                         IQuadMetadataResolver<PolygonData> resolver, ITrans3 transform) {
+        if (state instanceof BlockStateShape shapeState && state.getBlock() instanceof BlockWindow window) {
+            var builder = new BakedQuadContainer.Builder();
+            for (var part : window.getMeshPartsForState(shapeState)) {
+                append(builder, mesh.getQuads(part.getId(), level, pos, state, resolver, transform));
+            }
+            return builder.build();
+        }
         return mesh.getQuads(null, level, pos, state, resolver, transform);
     }
 
     @Override
     public IBakedQuadContainer getQuads(ItemStack stack, IQuadMetadataResolver<PolygonData> resolver, ITrans3 transform) {
+        if (BlockWindow.supports(this.shape)) {
+            var builder = new BakedQuadContainer.Builder();
+            for (var name : BlockWindow.frameParts(this.shape)) {
+                append(builder, mesh.getQuads(name, stack, resolver, transform));
+            }
+            return builder.build();
+        }
         return mesh.getQuads(null, stack, resolver, transform);
+    }
+
+    private static void append(BakedQuadContainer.Builder builder, IBakedQuadContainer part) {
+        for (var direction : Direction.values()) {
+            for (var quad : part.quadsFor(direction)) {
+                builder.addForDirection(quad, direction);
+            }
+        }
+        for (var quad : part.generalQuads()) {
+            builder.addGeneralQuad(quad);
+        }
     }
 
     @Override

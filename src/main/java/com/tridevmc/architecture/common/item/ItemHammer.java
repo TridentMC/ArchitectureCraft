@@ -24,6 +24,7 @@
 
 package com.tridevmc.architecture.common.item;
 
+import com.tridevmc.architecture.common.block.BlockWindow;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.common.shape.orientation.EnumTurn;
 import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertyAxis;
@@ -72,11 +73,13 @@ public class ItemHammer extends Item {
     }
 
     private BlockState rotate(BlockStateShape state, boolean changeFacing) {
+        var propertyCount = state.getProperties().size() - (state.hasProperty(BlockWindow.GLAZED) ? 1 : 0);
         var facing = ShapeOrientationPropertyFacing.INSTANCE;
         var spin = ShapeOrientationPropertySpin.INSTANCE;
         if (state.hasProperty(facing) && state.hasProperty(spin)) {
             for (var property : state.getProperties()) {
-                if (property != facing && property != spin && property != ShapeOrientationPropertyOffset.INSTANCE) {
+                if (property != facing && property != spin && property != ShapeOrientationPropertyOffset.INSTANCE
+                        && property != BlockWindow.GLAZED) {
                     return state;
                 }
             }
@@ -85,14 +88,14 @@ public class ItemHammer extends Item {
         if (state.hasProperty(facing)) {
             var turn = ShapeOrientationPropertyTurn.INSTANCE;
             var flip = ShapeOrientationPropertyFlip.INSTANCE;
-            if (state.hasProperty(turn) && state.hasProperty(flip) && state.getProperties().size() == 3) {
+            if (state.hasProperty(turn) && state.hasProperty(flip) && propertyCount == 3) {
                 if (changeFacing) {
                     return state.cycle(facing);
                 }
                 var rotated = state.cycle(turn);
                 return rotated.getValue(turn) == EnumTurn.UNTURNED ? rotated.cycle(flip) : rotated;
             }
-            if (state.getProperties().size() == 2) {
+            if (propertyCount == 2) {
                 if (state.hasProperty(turn)) {
                     return changeFacing ? state.cycle(facing) : state.cycle(turn);
                 }
@@ -101,7 +104,7 @@ public class ItemHammer extends Item {
                 }
             }
         }
-        if (state.getProperties().size() == 1) {
+        if (propertyCount == 1) {
             if (state.hasProperty(ShapeOrientationPropertyAxis.INSTANCE)) {
                 return state.cycle(ShapeOrientationPropertyAxis.INSTANCE);
             }

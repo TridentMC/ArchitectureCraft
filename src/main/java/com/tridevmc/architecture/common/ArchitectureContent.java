@@ -32,6 +32,7 @@ import com.mojang.serialization.Codec;
 import com.tridevmc.architecture.common.block.BlockArchitecture;
 import com.tridevmc.architecture.common.block.BlockSawbench;
 import com.tridevmc.architecture.common.block.BlockShape;
+import com.tridevmc.architecture.common.block.BlockWindow;
 import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
 import com.tridevmc.architecture.common.item.*;
 import com.tridevmc.architecture.common.item.component.ComponentMaterial;
@@ -135,7 +136,8 @@ public class ArchitectureContent {
         this.blockSawbench = this.registerBlock(registry, "sawbench", new BlockSawbench());
         this.blockShapes = Maps.newHashMap();
         for (var shape : EnumShape.values()) {
-            this.blockShapes.put(shape, this.registerBlock(registry, "shape_" + shape.getName(), new BlockShape<>(shape), ItemShape::new));
+            var block = BlockWindow.supports(shape) ? new BlockWindow(shape) : new BlockShape<>(shape);
+            this.blockShapes.put(shape, this.registerBlock(registry, "shape_" + shape.getName(), block, ItemShape::new));
         }
     }
 

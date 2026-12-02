@@ -17,6 +17,7 @@ import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicSlab;
 import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicStairLike;
 import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicStatic;
 import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicWindow;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicWindowFrame;
 import com.tridevmc.architecture.common.shape.transformation.IShapeTransformationResolver;
 import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverCladding;
 import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverBanister;
@@ -111,8 +112,8 @@ public enum EnumShape {
     CORNICE_VALLEY("cornice_valley", ShapePlacementLogicStairLike.CORNICE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
     CORNICE_BOTTOM("cornice_bottom", ShapePlacementLogicStairLike.CORNICE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
 
-    WINDOW_FRAME("window_frame", null, null),
-    WINDOW_CORNER("window_corner", null, null),
+    WINDOW_FRAME("window_frame", ShapePlacementLogicWindowFrame.INSTANCE, ShapePlacementLogicWindowFrame::transform),
+    WINDOW_CORNER("window_corner", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE),
     WINDOW_MULLION("window_mullion", null, null),
     WINDOW_SMART("window_smart", new ShapePlacementLogicWindow<>(), (s) -> ITrans3.ofIdentity()),
     WINDOW_MULLION_SMART("window_mullion_smart", new ShapePlacementLogicWindow<>(), (s) -> ITrans3.ofIdentity()),
