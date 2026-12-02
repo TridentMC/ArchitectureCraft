@@ -114,7 +114,7 @@ public enum EnumShape {
 
     WINDOW_FRAME("window_frame", ShapePlacementLogicWindowFrame.INSTANCE, ShapePlacementLogicWindowFrame::transform, 1, 4),
     WINDOW_CORNER("window_corner", ShapePlacementLogicStairLike.INSTANCE, ShapeTransformationResolverPointedWithSpin.INSTANCE, 1, 2),
-    WINDOW_MULLION("window_mullion", null, null, 1, 2),
+    WINDOW_MULLION("window_mullion", ShapePlacementLogicWindowFrame.MULLION, ShapePlacementLogicWindowFrame::transform, 1, 2),
     WINDOW_SMART("window_smart", new ShapePlacementLogicWindow<>(), (s) -> ITrans3.ofIdentity()),
     WINDOW_MULLION_SMART("window_mullion_smart", new ShapePlacementLogicWindow<>(), (s) -> ITrans3.ofIdentity()),
 

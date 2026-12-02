@@ -33,6 +33,8 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
             "edge.down", "edge.east", "edge.up", "edge.west",
             "corner.inner.down_east", "corner.inner.down_west",
             "corner.inner.up_east", "corner.inner.up_west");
+    private static final ImmutableList<String> MULLION_PARTS = ImmutableList.of(
+            "edge.down", "edge.east", "edge.up", "edge.west", "post");
     private static final ImmutableList<String> CORNER_PARTS = ImmutableList.of(
             "edge.south", "edge.west", "post", "post.down", "post.up",
             "corner.inner.down_south", "corner.inner.down_west",
@@ -44,11 +46,15 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
     }
 
     public static boolean supports(EnumShape shape) {
-        return shape == EnumShape.WINDOW_FRAME || shape == EnumShape.WINDOW_CORNER;
+        return shape == EnumShape.WINDOW_FRAME || shape == EnumShape.WINDOW_CORNER || shape == EnumShape.WINDOW_MULLION;
     }
 
     public static ImmutableList<String> frameParts(EnumShape shape) {
-        return shape == EnumShape.WINDOW_CORNER ? CORNER_PARTS : FRAME_PARTS;
+        return switch (shape) {
+            case WINDOW_CORNER -> CORNER_PARTS;
+            case WINDOW_MULLION -> MULLION_PARTS;
+            default -> FRAME_PARTS;
+        };
     }
 
     @Override

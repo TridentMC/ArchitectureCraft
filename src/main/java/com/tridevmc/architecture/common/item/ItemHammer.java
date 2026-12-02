@@ -74,6 +74,11 @@ public class ItemHammer extends Item {
 
     private BlockState rotate(BlockStateShape state, boolean changeFacing) {
         var propertyCount = state.getProperties().size() - (state.hasProperty(BlockWindow.GLAZED) ? 1 : 0);
+        var axis = ShapeOrientationPropertyAxis.INSTANCE;
+        var windowTurn = ShapeOrientationPropertyTurn.INSTANCE;
+        if (state.getBlock() instanceof BlockWindow && state.hasProperty(axis) && state.hasProperty(windowTurn)) {
+            return changeFacing ? state.cycle(axis) : state.cycle(windowTurn);
+        }
         var facing = ShapeOrientationPropertyFacing.INSTANCE;
         var spin = ShapeOrientationPropertySpin.INSTANCE;
         if (state.hasProperty(facing) && state.hasProperty(spin)) {
