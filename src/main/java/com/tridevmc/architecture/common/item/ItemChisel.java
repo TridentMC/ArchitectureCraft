@@ -24,6 +24,7 @@
 
 package com.tridevmc.architecture.common.item;
 
+import com.tridevmc.architecture.common.block.BlockWindow;
 import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
 import com.tridevmc.architecture.legacy.common.block.LegacyBlockHelper;
 import net.minecraft.core.BlockPos;
@@ -54,6 +55,10 @@ public class ItemChisel extends Item {
         var hitX = (float) context.getClickLocation().x();
         var hitY = (float) context.getClickLocation().y();
         var hitZ = (float) context.getClickLocation().z();
+        var state = world.getBlockState(pos);
+        if (player != null && state.getBlock() instanceof BlockWindow window && state.getValue(BlockWindow.GLAZED)) {
+            return window.removeGlass(state, world, pos, player);
+        }
         var te = world.getBlockEntity(pos);
         if (te instanceof BlockEntityShape) {
             if (!world.isClientSide()) {
@@ -62,7 +67,6 @@ public class ItemChisel extends Item {
             }
             return InteractionResult.SUCCESS;
         }
-        var state = world.getBlockState(pos);
         var block = state.getBlock();
         if ((block == Blocks.GLASS) || (block == Blocks.GLASS_PANE)
                 || (block == Blocks.GLOWSTONE) || (block == Blocks.ICE)) {
