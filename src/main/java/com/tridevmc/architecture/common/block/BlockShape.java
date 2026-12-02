@@ -3,9 +3,11 @@ package com.tridevmc.architecture.common.block;
 import com.google.common.collect.ImmutableList;
 import com.tridevmc.architecture.client.debug.ArchitectureDebugEventListeners;
 import com.tridevmc.architecture.common.ArchitectureContent;
+import com.tridevmc.architecture.common.ArchitectureMod;
 import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
 import com.tridevmc.architecture.common.block.state.BlockStateArchitecture;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
+import com.tridevmc.architecture.common.item.ItemShape;
 import com.tridevmc.architecture.common.shape.EnumShape;
 import com.tridevmc.architecture.common.shape.orientation.ShapeOrientation;
 import com.tridevmc.architecture.common.shape.placement.IShapePlacementLogic;
@@ -22,12 +24,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -35,12 +40,15 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.common.ItemAbility;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
@@ -218,6 +226,95 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
         return new BlockEntityShape(pos, state);
     }
 
+
+    @Override
+    protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
+        var blockEntity = params.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
+        var entity = blockEntity instanceof BlockEntityShape shapeEntity ? shapeEntity : null;
+        var shape = this.shapeStack(entity);
+        if (entity == null) {
+            return List.of(shape);
+        }
+        return entity.getSecondaryMaterialState().filter(material -> !material.isAir())
+                .map(material -> List.of(shape, this.secondaryStack(material)))
+                .orElseGet(() -> List.of(shape));
+    }
+
+    @Override
+    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state,
+                                       boolean includeData, Player player) {
+        return this.shapeStack(BlockEntityShape.getAt(level, pos));
+    }
+
+    private ItemStack shapeStack(@Nullable BlockEntityShape entity) {
+        return entity == null ? ItemShape.getItemFromShape(this.shape).getDefaultInstance()
+                : ItemShape.createStack(this.shape, entity.getEffectiveBaseMaterialState());
+    }
+
+    private ItemStack secondaryStack(BlockState material) {
+        return this instanceof BlockWindow ? new ItemStack(material.getBlock())
+                : ArchitectureMod.CONTENT.itemCladding.newStack(material, 1);
+    }
+
+    @Override
+    protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
+        var entity = BlockEntityShape.getAt(level, pos);
+        if (entity != null && !(entity.getEffectiveBaseMaterialState().getBlock() instanceof BlockArchitecture)) {
+            return entity.getEffectiveBaseMaterialState().getDestroyProgress(player, level, pos);
+        }
+        return super.getDestroyProgress(state, player, level, pos);
+    }
+
+    @Override
+    public int getLightEmission(BlockState state, BlockGetter level, BlockPos pos) {
+        var entity = BlockEntityShape.getAt(level, pos);
+        return entity == null ? 0 : entity.getEffectiveBaseMaterialState().getLightEmission();
+    }
+
+    @Override
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                                            Player player, InteractionHand hand, BlockHitResult hit) {
+        boolean claddingItem = stack.is(ArchitectureMod.CONTENT.itemCladding);
+        if (!claddingItem && ItemShape.getShapeFromStack(stack) != EnumShape.CLADDING_SHEET) {
+            return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        }
+        var entity = BlockEntityShape.getAt(level, pos);
+        if (entity == null || this instanceof BlockWindow || !this.acceptsCladding()
+                || entity.getSecondaryMaterialState().isPresent()) {
+            return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        }
+        var material = claddingItem ? ArchitectureMod.CONTENT.itemCladding.blockStateFromStack(stack)
+                : ItemShape.getStateFromStack(stack);
+        if (material.isAir() || material.getBlock() instanceof BlockArchitecture) {
+            return InteractionResult.PASS;
+        }
+        if (!level.isClientSide()) {
+            entity.setSecondaryMaterialState(material);
+            stack.consume(1, player);
+        }
+        return InteractionResult.SUCCESS;
+    }
+
+    public InteractionResult removeCladding(Level level, BlockPos pos, Player player) {
+        var entity = BlockEntityShape.getAt(level, pos);
+        var material = entity == null ? null : entity.getSecondaryMaterialState().orElse(null);
+        if (material == null || this instanceof BlockWindow) {
+            return InteractionResult.PASS;
+        }
+        if (!level.isClientSide()) {
+            entity.setSecondaryMaterialState(null);
+            if (!player.isCreative()) {
+                Block.popResource(level, pos, this.secondaryStack(material));
+            }
+        }
+        return InteractionResult.SUCCESS;
+    }
+
+    private boolean acceptsCladding() {
+        var mesh = this.shape.getMesh();
+        return mesh != null && mesh.getFaceStream().flatMap(face -> face.getPolygons().stream())
+                .anyMatch(polygon -> polygon.getPolygonData().textureIndex() > 0);
+    }
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
