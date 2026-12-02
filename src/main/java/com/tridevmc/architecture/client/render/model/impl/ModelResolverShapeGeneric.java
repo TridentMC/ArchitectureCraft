@@ -45,13 +45,8 @@ public class ModelResolverShapeGeneric implements IModelResolver<PolygonData> {
                     return getMaterialForState(shapeBe.getMaterialStateForIndex(metadata.textureIndex()));
                 }
         ).itemMaterialResolver(
-                (stack, metadata) -> {
-                    // Pull the shape and material states from the item stack, no secondary states are on the items. They get applied with cladding instead.
-                    var shape = ItemShape.getShapeFromStack(stack);
-                    var material = ItemShape.getStateFromStack(stack);
-                    Objects.requireNonNull(shape, "Shape was null when resolving item texture.");
-                    return getMaterialForState(material);
-                }
+                // Shapes and cladding items have a single material. Secondary materials are applied after placement.
+                (stack, metadata) -> getMaterialForState(ItemShape.getStateFromStack(stack))
         ).tintIndexResolver(
                 d -> -1
         ).build();
