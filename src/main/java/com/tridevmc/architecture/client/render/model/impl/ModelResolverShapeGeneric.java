@@ -87,7 +87,7 @@ public class ModelResolverShapeGeneric implements IModelResolver<PolygonData> {
                                         IQuadMetadataResolver<PolygonData> resolver, ITrans3 transform) {
         if (state instanceof BlockStateShape shapeState && state.getBlock() instanceof BlockWindow window) {
             var builder = new BakedQuadContainer.Builder();
-            for (var part : window.getMeshPartsForState(shapeState)) {
+            for (var part : window.getMeshPartsForState(level, pos, shapeState)) {
                 append(builder, mesh.getQuads(part.getId(), level, pos, state, resolver, transform));
             }
             return builder.build();

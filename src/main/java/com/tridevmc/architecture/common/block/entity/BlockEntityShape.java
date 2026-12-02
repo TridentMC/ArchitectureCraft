@@ -2,6 +2,7 @@ package com.tridevmc.architecture.common.block.entity;
 
 import com.tridevmc.architecture.common.ArchitectureMod;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -18,6 +19,7 @@ import java.util.Optional;
 public class BlockEntityShape extends BlockEntityArchitecture {
 
     private BlockState baseMaterialState, secondaryMaterialState;
+    private int disabledConnections;
 
     public BlockEntityShape(BlockPos pos, BlockState state) {
         super(ArchitectureMod.CONTENT.blockEntityTypeShape, pos, state);
@@ -66,6 +68,9 @@ public class BlockEntityShape extends BlockEntityArchitecture {
 
         tag.putInt("BaseMaterialState", Block.getId(this.getBaseMaterialState().orElse(Blocks.OAK_PLANKS.defaultBlockState())));
         tag.putInt("SecondaryMaterialState", this.getSecondaryMaterialState().map(Block::getId).orElse(-1));
+        if (this.disabledConnections != 0) {
+            tag.putInt("DisabledConnections", this.disabledConnections);
+        }
     }
 
     @Override
@@ -73,6 +78,7 @@ public class BlockEntityShape extends BlockEntityArchitecture {
         super.loadAdditional(tag);
 
         this.baseMaterialState = Block.stateById(tag.getIntOr("BaseMaterialState", 0));
+        this.disabledConnections = tag.getIntOr("DisabledConnections", 0);
         this.secondaryMaterialState = Optional.of(tag.getIntOr("SecondaryMaterialState", -1))
                 .filter(id -> id != -1).map(Block::stateById).filter(state -> !state.isAir()).orElse(null);
         if (this.level != null) {
@@ -158,5 +164,18 @@ public class BlockEntityShape extends BlockEntityArchitecture {
      */
     public BlockState getMaterialStateForIndex(int i) {
         return i == 0 ? this.getEffectiveBaseMaterialState() : this.getEffectiveSecondaryMaterialState();
+    }
+
+    public boolean isConnectionDisabled(Direction side) {
+        return (this.disabledConnections & 1 << side.get3DDataValue()) != 0;
+    }
+
+    public void setConnectionDisabled(Direction side, boolean disabled) {
+        var bit = 1 << side.get3DDataValue();
+        this.disabledConnections = disabled ? this.disabledConnections | bit : this.disabledConnections & ~bit;
+        this.setChanged();
+        if (this.level != null) {
+            this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
+        }
     }
 }
