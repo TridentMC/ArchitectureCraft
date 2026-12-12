@@ -48,8 +48,8 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
             "edge.down", "edge.east", "edge.up", "edge.west",
             "corner.inner.down_east", "corner.inner.down_west",
             "corner.inner.up_east", "corner.inner.up_west");
-    private static final ImmutableList<String> MULLION_PARTS = ImmutableList.of(
-            "edge.down", "edge.east", "edge.up", "edge.west", "post");
+    private static final ImmutableList<String> MULLION_PARTS = ImmutableList.<String>builder()
+            .addAll(FRAME_PARTS).add("post").build();
     private static final ImmutableList<String> CORNER_PARTS = ImmutableList.of(
             "edge.south", "edge.west", "post", "post.down", "post.up",
             "corner.inner.down_south", "corner.inner.down_west",

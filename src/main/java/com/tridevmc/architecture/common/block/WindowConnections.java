@@ -40,14 +40,12 @@ final class WindowConnections {
                 parts.add("post.connected." + height.getName());
             }
             addGlassCap(parts, state, upper, height);
-            if (!mullion || upper != null) {
-                for (var side : sides) {
-                    var horizontal = transform.transformDirection(side);
-                    var across = connected(level, pos, state, horizontal);
-                    var variant = cornerVariant(level, pos, corner, vertical, horizontal, upper, across);
-                    if (variant != null) {
-                        parts.add("corner." + variant + "." + height.getName() + "_" + side.getName());
-                    }
+            for (var side : sides) {
+                var horizontal = transform.transformDirection(side);
+                var across = connected(level, pos, state, horizontal);
+                var variant = cornerVariant(level, pos, corner, vertical, horizontal, upper, across);
+                if (variant != null) {
+                    parts.add("corner." + variant + "." + height.getName() + "_" + side.getName());
                 }
             }
         }
