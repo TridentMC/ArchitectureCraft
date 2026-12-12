@@ -150,7 +150,7 @@ public enum EnumShape {
     BALUSTRADE_FANCY_WITH_NEWEL("balustrade_fancy_with_newel", ShapePlacementLogicOnFace.EDGE, ShapeTransformationResolverPointedWithSpin.INSTANCE, 1, 3),
     BALUSTRADE_FANCY_NEWEL("balustrade_fancy_newel", ShapePlacementLogicOnFace.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE, 1, 4),
 
-    CLADDING_SHEET("cladding_sheet", ShapePlacementLogicCladding.INSTANCE, ShapeTransformationResolverCladding.INSTANCE);
+    CLADDING_SHEET("cladding_sheet", ShapePlacementLogicCladding.INSTANCE, ShapeTransformationResolverCladding.INSTANCE, 1, 16);
 
 
     private static final Map<String, EnumShape> NAME_LOOKUP = Arrays.stream(values())

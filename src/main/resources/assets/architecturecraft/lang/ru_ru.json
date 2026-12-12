@@ -72,7 +72,7 @@
     "shape.architecturecraft.banister_plain": "Лестничные перила",
     "shape.architecturecraft.banister_plain_top": "Верхний переход перил",
     "shape.architecturecraft.balustrade_fancy": "Балюстрада",
-    "shape.architecturecraft.balustrade_fancy_corner": "Угол балюстрады",
+    "shape.architecturecraft.balustrade_fancy_outer_corner": "Угол балюстрады",
     "shape.architecturecraft.balustrade_fancy_with_newel": "Балюстрада со стойкой",
     "shape.architecturecraft.balustrade_fancy_newel": "Стойка балюстрады",
     "shape.architecturecraft.balustrade_plain": "Перила",
