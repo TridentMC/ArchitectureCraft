@@ -1,7 +1,6 @@
 package com.tridevmc.architecture.common.ui;
 
 
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
@@ -12,8 +11,6 @@ import javax.annotation.Nullable;
 
 public interface IElementProvider<T extends AbstractContainerMenu> extends MenuProvider {
 
-    Screen createScreen(T container, Player player);
-
     @Nullable
     @Override
     default AbstractContainerMenu createMenu(int windowId, Inventory playerInventory, Player player) {
@@ -21,7 +18,7 @@ public interface IElementProvider<T extends AbstractContainerMenu> extends MenuP
     }
 
     @Nullable
-    AbstractContainerMenu createMenu(CreateMenuContext context);
+    T createMenu(CreateMenuContext context);
 
     @Override
     default Component getDisplayName() {

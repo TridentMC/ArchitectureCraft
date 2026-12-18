@@ -380,7 +380,8 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        return ArchitectureDebugEventListeners.onVoxelizedBlockClicked(level, pos, player, hit, getShape().getVoxelizer());
+        return !level.isClientSide() ? InteractionResult.PASS
+                : ArchitectureDebugEventListeners.onVoxelizedBlockClicked(level, pos, player, hit, getShape().getVoxelizer());
     }
 
     @Override

@@ -2,7 +2,6 @@ package com.tridevmc.architecture.common.block;
 
 import com.google.common.collect.ImmutableList;
 import com.tridevmc.architecture.client.debug.ArchitectureDebugEventListeners;
-import com.tridevmc.architecture.client.ui.UISawbench;
 import com.tridevmc.architecture.common.ArchitectureContent;
 import com.tridevmc.architecture.common.ArchitectureMod;
 import com.tridevmc.architecture.common.block.container.ContainerSawbench;
@@ -15,7 +14,6 @@ import com.tridevmc.architecture.core.math.ITrans3;
 import com.tridevmc.architecture.core.math.ITrans3Immutable;
 import com.tridevmc.architecture.core.model.objson.OBJSON;
 import com.tridevmc.architecture.core.physics.AABB;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -24,7 +22,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
@@ -88,18 +85,14 @@ public class BlockSawbench extends BlockArchitecture implements IElementProvider
             }
             return InteractionResult.SUCCESS;
         } else {
-            return ArchitectureDebugEventListeners.onVoxelizedBlockClicked(level, pos, player, hit, MODEL.voxelizer());
+            return !level.isClientSide() ? InteractionResult.PASS
+                : ArchitectureDebugEventListeners.onVoxelizedBlockClicked(level, pos, player, hit, MODEL.voxelizer());
         }
-    }
-
-    @Override
-    public Screen createScreen(ContainerSawbench container, Player player) {
-        return new UISawbench(container, player);
     }
 
     @Nullable
     @Override
-    public AbstractContainerMenu createMenu(CreateMenuContext context) {
+    public ContainerSawbench createMenu(CreateMenuContext context) {
         if (context.hasPos()) {
             return new ContainerSawbench(
                 context.getPlayerInventory(),

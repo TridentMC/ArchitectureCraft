@@ -32,9 +32,10 @@ import com.tridevmc.architecture.client.render.ShapeSectionRenderer;
 import com.tridevmc.architecture.client.render.model.geometry.ArchitectureBlockModel;
 import com.tridevmc.architecture.client.render.model.geometry.ArchitectureItemModel;
 import com.tridevmc.architecture.client.render.model.impl.BakedModelSawbench;
+import com.tridevmc.architecture.client.ui.UISawbench;
 import com.tridevmc.architecture.common.ArchitectureMod;
+import com.tridevmc.architecture.common.block.container.ContainerSawbench;
 import com.tridevmc.architecture.common.proxy.CommonProxy;
-import com.tridevmc.architecture.common.ui.ArchitectureUIHooks;
 
 import com.tridevmc.compound.config.CompoundConfig;
 import net.minecraft.resources.Identifier;
@@ -84,7 +85,8 @@ public class ClientProxy extends CommonProxy {
 
     @SubscribeEvent
     public void onMenuScreenRegisterEvent(RegisterMenuScreensEvent e) {
-        ArchitectureUIHooks.register(e);
+        e.<ContainerSawbench, UISawbench>register(ArchitectureMod.CONTENT.universalMenuType,
+                (menu, inventory, title) -> new UISawbench(menu, inventory.player));
     }
 
     @SubscribeEvent

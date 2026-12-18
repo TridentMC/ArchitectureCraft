@@ -38,6 +38,7 @@ import com.tridevmc.architecture.common.block.BlockSmartSlope;
 import com.tridevmc.architecture.common.block.BlockSmartTrim;
 import com.tridevmc.architecture.common.block.BlockSmartWindow;
 import com.tridevmc.architecture.common.block.BlockWindow;
+import com.tridevmc.architecture.common.block.container.ContainerSawbench;
 import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
 import com.tridevmc.architecture.common.item.*;
 import com.tridevmc.architecture.common.item.component.ComponentMaterial;
@@ -55,7 +56,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.util.datafix.fixes.References;
-import net.minecraft.world.Container;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -64,7 +64,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
@@ -94,7 +93,7 @@ public class ArchitectureContent {
     public ItemCladding itemCladding;
     public DataComponentType<ComponentMaterial> componentMaterial;
     public Map<EnumShape, ItemShape> itemShapes;
-    public MenuType<? extends Container> universalMenuType;
+    public MenuType<ContainerSawbench> universalMenuType;
 
     @SubscribeEvent
     public void onRegisterEvent(final RegisterEvent e) {
