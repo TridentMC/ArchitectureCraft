@@ -165,6 +165,12 @@ public class ContainerSawbench extends CompoundContainerMenu {
     }
 
     @Override
+    public boolean canTakeItemForPickAll(ItemStack carried, Slot target) {
+        // Rapid clicks on the result slot would otherwise be treated as PICKUP_ALL and ignored.
+        return !(target instanceof OutputSlot) && super.canTakeItemForPickAll(carried, target);
+    }
+
+    @Override
     public boolean stillValid(@NotNull Player player) {
         return stillValid(this.access, player, ArchitectureMod.CONTENT.blockSawbench);
     }
