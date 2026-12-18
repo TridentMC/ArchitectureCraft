@@ -37,20 +37,15 @@ public class ContainerSawbench extends CompoundContainerMenu {
         this.playerInventory = playerInv;
         this.access = access;
 
-        // Add sawbench input slot (accepts blocks only)
         this.addSlot(new InputSlot());
-
-        // Add sawbench output slot (result only, cannot place items)
         this.addSlot(new OutputSlot());
 
-        // Player inventory (3x9)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 this.addSlot(new Slot(playerInv, col + row * 9 + 9, this.slots.size(), 0));
             }
         }
 
-        // Hotbar (1x9)
         for (int col = 0; col < 9; col++) {
             this.addSlot(new Slot(playerInv, col, this.slots.size(), 0));
         }
@@ -136,30 +131,21 @@ public class ContainerSawbench extends CompoundContainerMenu {
         ItemStack result = ItemStack.EMPTY;
         Slot slot = this.slots.get(slotIndex);
 
-        if (slot != null && slot.hasItem()) {
+        if (slot.hasItem()) {
             ItemStack slotStack = slot.getItem();
             result = slotStack.copy();
 
             if (slotIndex == 1) {
-                // Taking from output slot
                 if (!this.moveItemStackTo(slotStack, 2, 38, true)) {
                     return ItemStack.EMPTY;
                 }
                 slot.onQuickCraft(slotStack, result);
             } else if (slotIndex == 0) {
-                // Taking from input slot
                 if (!this.moveItemStackTo(slotStack, 2, 38, false)) {
                     return ItemStack.EMPTY;
                 }
-            } else {
-                // From player inventory - try to put in input
-                if (getInputMaterial(slotStack) != null) {
-                    if (!this.moveItemStackTo(slotStack, 0, 1, false)) {
-                        return ItemStack.EMPTY;
-                    }
-                } else {
-                    return ItemStack.EMPTY;
-                }
+            } else if (getInputMaterial(slotStack) == null || !this.moveItemStackTo(slotStack, 0, 1, false)) {
+                return ItemStack.EMPTY;
             }
 
             if (slotStack.isEmpty()) {

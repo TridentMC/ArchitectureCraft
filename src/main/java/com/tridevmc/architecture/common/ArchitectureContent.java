@@ -176,7 +176,7 @@ public class ArchitectureContent {
     }
 
     public void onMenuTypeRegister(final RegisterEvent.RegisterHelper<MenuType<?>> e) {
-        this.universalMenuType = ArchitectureUIHooks.register(e);
+        this.universalMenuType = ArchitectureUIHooks.register(e, ContainerSawbench.class);
     }
 
     private <T extends BlockEntity> BlockEntityType<T> registerBlockEntity(RegisterEvent.RegisterHelper<BlockEntityType<?>> registry, BlockEntityType.BlockEntitySupplier<T> tileSupplier, String id, Block... blocks) {

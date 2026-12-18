@@ -95,10 +95,8 @@ public class BlockEntityShape extends BlockEntityArchitecture {
     protected void saveAdditional(ValueOutput tag) {
         super.saveAdditional(tag);
 
-        if (this.baseMaterialState != null) {
-            tag.putInt("BaseMaterialState", Block.getId(this.baseMaterialState));
-        }
-        tag.putInt("SecondaryMaterialState", this.getSecondaryMaterialState().map(Block::getId).orElse(-1));
+        tag.storeNullable("BaseMaterial", BlockState.CODEC, this.baseMaterialState);
+        tag.storeNullable("SecondaryMaterial", BlockState.CODEC, this.secondaryMaterialState);
         if (this.secondaryMaterialSource != SecondaryMaterialSource.PANE) {
             tag.putBoolean("Cladding", true);
         }
@@ -110,14 +108,20 @@ public class BlockEntityShape extends BlockEntityArchitecture {
         }
     }
 
+    private static Optional<BlockState> readMaterial(ValueInput tag, String key) {
+        // Older worlds stored numeric state IDs in BaseMaterialState and SecondaryMaterialState.
+        return tag.read(key, BlockState.CODEC)
+                .or(() -> tag.getInt(key + "State").filter(id -> id >= 0).map(Block::stateById))
+                .filter(state -> !state.isAir());
+    }
+
     @Override
     public void loadAdditional(ValueInput tag) {
         super.loadAdditional(tag);
 
-        tag.getInt("BaseMaterialState").ifPresent(id -> this.baseMaterialState = Block.stateById(id));
+        readMaterial(tag, "BaseMaterial").ifPresent(material -> this.baseMaterialState = material);
         this.disabledConnections = tag.getIntOr("DisabledConnections", 0);
-        this.secondaryMaterialState = Optional.of(tag.getIntOr("SecondaryMaterialState", -1))
-                .filter(id -> id != -1).map(Block::stateById).filter(state -> !state.isAir()).orElse(null);
+        this.secondaryMaterialState = readMaterial(tag, "SecondaryMaterial").orElse(null);
         this.secondaryMaterialSource = SecondaryMaterialSource.PANE;
         if (this.secondaryMaterialState != null && tag.getBooleanOr("Cladding", false)) {
             this.secondaryMaterialSource = tag.getBooleanOr("CladdingSheet", false)

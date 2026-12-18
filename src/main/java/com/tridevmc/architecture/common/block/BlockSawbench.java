@@ -1,7 +1,6 @@
 package com.tridevmc.architecture.common.block;
 
 import com.google.common.collect.ImmutableList;
-import com.tridevmc.architecture.client.debug.ArchitectureDebugEventListeners;
 import com.tridevmc.architecture.common.ArchitectureContent;
 import com.tridevmc.architecture.common.ArchitectureMod;
 import com.tridevmc.architecture.common.block.container.ContainerSawbench;
@@ -79,15 +78,13 @@ public class BlockSawbench extends BlockArchitecture implements IElementProvider
     @Override
     @NotNull
     public InteractionResult useWithoutItem(@NotNull BlockState state, @NotNull Level level, @NotNull BlockPos pos, Player player, @NotNull BlockHitResult hit) {
-        if (!player.isCrouching()) {
-            if (!level.isClientSide()) {
-                ArchitectureUIHooks.openGui((ServerPlayer) player, this, pos);
-            }
-            return InteractionResult.SUCCESS;
-        } else {
-            return !level.isClientSide() ? InteractionResult.PASS
-                : ArchitectureDebugEventListeners.onVoxelizedBlockClicked(level, pos, player, hit, MODEL.voxelizer());
+        if (player.isCrouching()) {
+            return InteractionResult.PASS;
         }
+        if (player instanceof ServerPlayer serverPlayer) {
+            ArchitectureUIHooks.openGui(serverPlayer, this, pos);
+        }
+        return InteractionResult.SUCCESS;
     }
 
     @Nullable
@@ -102,6 +99,4 @@ public class BlockSawbench extends BlockArchitecture implements IElementProvider
         }
         return new ContainerSawbench(context.getPlayerInventory(), context.getWindowId());
     }
-
-
 }

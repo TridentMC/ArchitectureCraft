@@ -1,6 +1,7 @@
 package com.tridevmc.architecture.client.debug;
 
-import com.mojang.blaze3d.platform.InputConstants;
+import com.tridevmc.architecture.common.block.BlockSawbench;
+import com.tridevmc.architecture.common.block.BlockShape;
 import com.tridevmc.architecture.core.math.IVector3;
 import com.tridevmc.architecture.core.math.integer.IVector3i;
 import com.tridevmc.architecture.core.math.integer.IVector3iMutable;
@@ -9,6 +10,8 @@ import com.tridevmc.architecture.core.model.mesh.Quad;
 import com.tridevmc.architecture.core.model.mesh.Tri;
 import com.tridevmc.architecture.core.model.voxelize.IVoxelizer;
 import com.tridevmc.architecture.core.physics.Ray;
+
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
@@ -17,21 +20,17 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.SequencedMap;
 
-/**
- * Quick and dirty debug renderer for voxelization.
- */
 public class ArchitectureDebugEventListeners {
 
     private record DebugRenderData(BlockPos pos, IVoxelizer voxelizer, IVector3iMutable offset) {
@@ -43,8 +42,7 @@ public class ArchitectureDebugEventListeners {
     }
 
     private static final int MAX_DEBUG_RENDER_DATA = 6;
-    private static final Map<BlockPos, DebugRenderData> debugRenderData = new HashMap<>();
-    private static final BlockPos[] debugRenderDataKeysByAge = new BlockPos[MAX_DEBUG_RENDER_DATA];
+    private static final SequencedMap<BlockPos, DebugRenderData> DEBUG_RENDER_DATA = new LinkedHashMap<>();
     private static boolean placementOverlayVisible = true;
 
     @SubscribeEvent
@@ -53,7 +51,7 @@ public class ArchitectureDebugEventListeners {
             if (placementOverlayVisible) {
                 PlacementFaceOverlay.render(Minecraft.getInstance());
             }
-            for (var data : debugRenderData.values()) {
+            for (var data : DEBUG_RENDER_DATA.values()) {
                 if (data != null) {
                     renderDebugData(data);
                 }
@@ -142,45 +140,35 @@ public class ArchitectureDebugEventListeners {
                 new Vec3(to.x(), to.y(), to.z()).add(offset), ARGB.colorFromFloat(a, r, g, b), 1F).setAlwaysOnTop();
     }
 
-    private static boolean shouldAssignVoxelizer(Level level, Player player) {
-        return !FMLEnvironment.isProduction() && level.isClientSide() && player.isCrouching()
-                && !PlacementFaceOverlay.holdsShape(player);
-    }
-
-    public static InteractionResult onVoxelizedBlockClicked(Level level, BlockPos pos, Player player, BlockHitResult hit, IVoxelizer voxelizer) {
-        if (!shouldAssignVoxelizer(level, player))
-            return InteractionResult.PASS;
-
-        var data = debugRenderData.get(pos);
-
-        if (data == null) {
-            if (debugRenderData.size() == MAX_DEBUG_RENDER_DATA) {
-                var oldest = debugRenderDataKeysByAge[0];
-                debugRenderData.remove(oldest);
-                // Shift all keys down by one and assign the last key to null.
-                for (int i = 0; i < MAX_DEBUG_RENDER_DATA - 1; i++) {
-                    debugRenderDataKeysByAge[i] = debugRenderDataKeysByAge[i + 1];
-                }
-                debugRenderDataKeysByAge[MAX_DEBUG_RENDER_DATA - 1] = null;
-
-                player.sendOverlayMessage(Component.literal("Removed voxelizer debug data for " + oldest));
-            }
-
-            var debugData = new DebugRenderData(pos, voxelizer, IVector3i.ofMutable(0, 0, 0));
-            debugRenderData.put(pos, debugData);
-            for (int i = 0; i < MAX_DEBUG_RENDER_DATA; i++) {
-                if (debugRenderDataKeysByAge[i] == null) {
-                    debugRenderDataKeysByAge[i] = pos;
-                    break;
-                }
-            }
-
-            player.sendOverlayMessage(Component.literal("Added voxelizer debug data for " + pos));
+    @SubscribeEvent
+    public static void onVoxelizedBlockClicked(PlayerInteractEvent.RightClickBlock event) {
+        var player = event.getEntity();
+        if (!event.getLevel().isClientSide() || !player.isCrouching() || !player.getMainHandItem().isEmpty()
+                || !player.getOffhandItem().isEmpty()) {
+            return;
+        }
+        var pos = event.getPos();
+        var block = event.getLevel().getBlockState(pos).getBlock();
+        IVoxelizer voxelizer;
+        if (block instanceof BlockShape<?> shape) {
+            voxelizer = shape.getShape().getVoxelizer();
+        } else if (block instanceof BlockSawbench) {
+            voxelizer = BlockSawbench.MODEL.voxelizer();
         } else {
-            data.onActivate(player, hit);
+            return;
         }
 
-        return InteractionResult.SUCCESS;
+        var data = DEBUG_RENDER_DATA.get(pos);
+        if (data != null && data.voxelizer() == voxelizer) {
+            data.onActivate(player, event.getHitVec());
+        } else {
+            DEBUG_RENDER_DATA.putLast(pos, new DebugRenderData(pos, voxelizer, IVector3i.ofMutable(0, 0, 0)));
+            if (DEBUG_RENDER_DATA.size() > MAX_DEBUG_RENDER_DATA) {
+                DEBUG_RENDER_DATA.pollFirstEntry();
+            }
+            player.sendOverlayMessage(Component.literal("Added voxelizer debug data for " + pos));
+        }
+        event.setCancellationResult(InteractionResult.SUCCESS);
+        event.setCanceled(true);
     }
-
 }

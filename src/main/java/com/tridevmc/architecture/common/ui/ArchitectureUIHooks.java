@@ -18,45 +18,42 @@ import net.neoforged.neoforge.registries.RegisterEvent;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+public final class ArchitectureUIHooks {
+    private ArchitectureUIHooks() {
+    }
 
-/**
- * Lifted from DV - Should probably move this into compound as it makes things nice to work with...
- */
-public class ArchitectureUIHooks {
-
-    public static <C extends AbstractContainerMenu> MenuType<C> register(RegisterEvent.RegisterHelper<MenuType<?>> registry) {
-        MenuType<C> containerType = IMenuTypeExtension.create(getFactory());
+    public static <C extends AbstractContainerMenu> MenuType<C> register(RegisterEvent.RegisterHelper<MenuType<?>> registry,
+                                                                         Class<C> menuClass) {
+        MenuType<C> containerType = IMenuTypeExtension.create(getFactory(menuClass));
         registry.register(Identifier.fromNamespaceAndPath(ArchitectureMod.MOD_ID, "containers"), containerType);
         return containerType;
     }
 
-    private static <C extends AbstractContainerMenu> IContainerFactory<C> getFactory() {
+    private static <C extends AbstractContainerMenu> IContainerFactory<C> getFactory(Class<C> menuClass) {
         return (windowId, inv, data) -> {
             UIType type = UIType.byId(data.readByte());
             CreateMenuContext context = new CreateMenuContext(windowId, inv.player, inv);
             var world = inv.player.level();
 
-            switch (type) {
-                case TILE:
+            IElementProvider<?> provider = switch (type) {
+                case TILE -> {
                     var pos = data.readBlockPos();
                     var state = world.getBlockState(pos);
                     var tile = world.getBlockEntity(pos);
                     context.setPos(pos).setBlockState(state).setBlockEntity(tile);
-                    if (tile instanceof IElementProvider) {
-                        return (C) ((IElementProvider) tile).createMenu(context);
-                    } else if (state.getBlock() instanceof IElementProvider) {
-                        return (C) ((IElementProvider) state.getBlock()).createMenu(context);
+                    if (tile instanceof IElementProvider<?> tileProvider) {
+                        yield tileProvider;
                     }
-                case ENTITY:
-                    int entityId = data.readVarInt();
-                    var entity = world.getEntity(entityId);
+                    yield state.getBlock() instanceof IElementProvider<?> blockProvider ? blockProvider : null;
+                }
+                case ENTITY -> {
+                    var entity = world.getEntity(data.readVarInt());
                     context.setEntity(entity);
-                    if (entity instanceof IElementProvider) {
-                        return (C) ((IElementProvider) entity).createMenu(context);
-                    }
-                default:
-                    return null;
-            }
+                    yield entity instanceof IElementProvider<?> entityProvider ? entityProvider : null;
+                }
+                case OTHER -> null;
+            };
+            return provider == null ? null : menuClass.cast(provider.createMenu(context));
         };
     }
 
@@ -142,7 +139,7 @@ public class ArchitectureUIHooks {
         }
 
         public static UIType byId(int id) {
-            return TYPES[id];
+            return id >= 0 && id < TYPES.length ? TYPES[id] : OTHER;
         }
 
         public int getId() {
