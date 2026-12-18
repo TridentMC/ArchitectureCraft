@@ -11,8 +11,6 @@ import com.tridevmc.architecture.core.model.mesh.Tri;
 import com.tridevmc.architecture.core.model.voxelize.IVoxelizer;
 import com.tridevmc.architecture.core.physics.Ray;
 
-import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
@@ -25,7 +23,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
-import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 import java.util.LinkedHashMap;
@@ -43,27 +40,16 @@ public class ArchitectureDebugEventListeners {
 
     private static final int MAX_DEBUG_RENDER_DATA = 6;
     private static final SequencedMap<BlockPos, DebugRenderData> DEBUG_RENDER_DATA = new LinkedHashMap<>();
-    private static boolean placementOverlayVisible = true;
 
     @SubscribeEvent
     public static void onExtractLevelRenderState(ExtractLevelRenderStateEvent event) {
-        try (var collector = event.getLevelExtractor().collectPerFrameMainThreadGizmos()) {
-            if (placementOverlayVisible) {
-                PlacementFaceOverlay.render(Minecraft.getInstance());
-            }
-            for (var data : DEBUG_RENDER_DATA.values()) {
-                if (data != null) {
-                    renderDebugData(data);
-                }
-            }
+        if (DEBUG_RENDER_DATA.isEmpty()) {
+            return;
         }
-    }
-
-    @SubscribeEvent
-    public static void onKey(InputEvent.Key event) {
-        if (event.getKey() == InputConstants.KEY_F8 && event.getAction() == InputConstants.PRESS
-                && Minecraft.getInstance().gui.screen() == null) {
-            placementOverlayVisible = !placementOverlayVisible;
+        try (var collector = event.getLevelExtractor().collectPerFrameMainThreadGizmos()) {
+            for (var data : DEBUG_RENDER_DATA.values()) {
+                renderDebugData(data);
+            }
         }
     }
 
