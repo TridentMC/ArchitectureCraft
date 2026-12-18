@@ -8,5 +8,5 @@ import net.neoforged.fml.config.ModConfig;
 public class ArchitectureConfig {
     @ConfigValue(requiresWorldRestart = true,
             comment = "Upload shape geometry directly with ArchitectureCraft vertex lighting when ambient occlusion is enabled. Requires reopening the world.")
-    public boolean directGeometryUpload = false;
+    public boolean directGeometryUpload = true;
 }
