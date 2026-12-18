@@ -1,6 +1,6 @@
 {
-    "architecturecraft.compoundconfig.gui.property.experimentalShapeLighting": "Experimental Shape Lighting",
-    "architecturecraft.compoundconfig.gui.property.experimentalShapeLighting.tooltip": "Use ArchitectureCraft 1.12 vertex lighting for shapes with ambient occlusion. Requires reopening the world.",
+    "architecturecraft.compoundconfig.gui.property.directGeometryUpload": "Direct Geometry Upload",
+    "architecturecraft.compoundconfig.gui.property.directGeometryUpload.tooltip": "Upload shape geometry directly with ArchitectureCraft vertex lighting when ambient occlusion is enabled. Requires reopening the world.",
     "block.architecturecraft.sawbench": "Architect's Sawbench",
     "block.architecturecraft.shape": "Architectural Block",
     "item.architecturecraft.large_pulley": "Large Pulley",

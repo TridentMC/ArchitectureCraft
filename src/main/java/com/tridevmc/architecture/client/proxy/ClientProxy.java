@@ -57,8 +57,8 @@ public class ClientProxy extends CommonProxy {
         config = CompoundConfig.of(ArchitectureConfig.class, container);
     }
 
-    public static boolean useShapeLighting() {
-        return config != null && config.experimentalShapeLighting;
+    public static boolean useDirectGeometryUpload() {
+        return config != null && config.directGeometryUpload;
     }
 
 

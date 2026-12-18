@@ -7,6 +7,6 @@ import net.neoforged.fml.config.ModConfig;
 @ConfigType(ModConfig.Type.CLIENT)
 public class ArchitectureConfig {
     @ConfigValue(requiresWorldRestart = true,
-            comment = "Use experimental 1.12 vertex lighting with ambient occlusion. Requires reopening the world.")
-    public boolean experimentalShapeLighting = false;
+            comment = "Upload shape geometry directly with ArchitectureCraft vertex lighting when ambient occlusion is enabled. Requires reopening the world.")
+    public boolean directGeometryUpload = false;
 }

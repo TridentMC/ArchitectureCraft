@@ -32,13 +32,13 @@ public final class ShapeSectionRenderer {
     }
 
     public static boolean handles(BlockAndTintGetter level, BlockPos pos) {
-        return ClientProxy.useShapeLighting() && level instanceof RenderSectionRegion
+        return ClientProxy.useDirectGeometryUpload() && level instanceof RenderSectionRegion
                 && Minecraft.getInstance().options.ambientOcclusion().get()
                 && level.getBlockEntity(pos) instanceof BlockEntityShape;
     }
 
     public static void addGeometry(AddSectionGeometryEvent event) {
-        if (!ClientProxy.useShapeLighting() || !Minecraft.getInstance().options.ambientOcclusion().get()) {
+        if (!ClientProxy.useDirectGeometryUpload() || !Minecraft.getInstance().options.ambientOcclusion().get()) {
             return;
         }
         var origin = event.getSectionOrigin();
