@@ -24,8 +24,10 @@
 
 package com.tridevmc.architecture.common.item;
 
+import com.tridevmc.architecture.common.block.BlockSmartSlope;
 import com.tridevmc.architecture.common.block.BlockWindow;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
+import com.tridevmc.architecture.common.shape.orientation.EnumPlacementOffset;
 import com.tridevmc.architecture.common.shape.orientation.EnumTurn;
 import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertyAxis;
 import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertyFacing;
@@ -63,6 +65,9 @@ public class ItemHammer extends Item {
             return InteractionResult.PASS;
         }
         var rotated = this.rotate(state, player.isSecondaryUseActive());
+        if (state.getBlock() instanceof BlockSmartSlope slope && rotated instanceof BlockStateShape next) {
+            rotated = slope.resolve(world, pos, next);
+        }
         if (rotated == state || !world.isUnobstructed(rotated, pos, CollisionContext.placementContext(player))) {
             return InteractionResult.PASS;
         }
@@ -81,6 +86,9 @@ public class ItemHammer extends Item {
         }
         var facing = ShapeOrientationPropertyFacing.INSTANCE;
         var spin = ShapeOrientationPropertySpin.INSTANCE;
+        if (state.getBlock() instanceof BlockSmartSlope) {
+            return changeFacing || !state.hasProperty(spin) ? state.cycle(facing) : state.cycle(spin);
+        }
         if (state.hasProperty(facing) && state.hasProperty(spin)) {
             for (var property : state.getProperties()) {
                 if (property != facing && property != spin && property != ShapeOrientationPropertyOffset.INSTANCE
@@ -88,7 +96,15 @@ public class ItemHammer extends Item {
                     return state;
                 }
             }
-            return changeFacing ? state.cycle(facing) : state.cycle(spin);
+            if (changeFacing) {
+                return state.cycle(facing);
+            }
+            var offset = ShapeOrientationPropertyOffset.INSTANCE;
+            if (state.hasProperty(offset)) {
+                var shifted = state.cycle(offset);
+                return shifted.getValue(offset) == EnumPlacementOffset.BACK ? shifted.cycle(spin) : shifted;
+            }
+            return state.cycle(spin);
         }
         if (state.hasProperty(facing)) {
             var turn = ShapeOrientationPropertyTurn.INSTANCE;

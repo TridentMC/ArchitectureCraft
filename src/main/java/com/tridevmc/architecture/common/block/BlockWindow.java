@@ -1,6 +1,7 @@
 package com.tridevmc.architecture.common.block;
 
 import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
+import com.tridevmc.architecture.common.block.entity.BlockEntityShape.SecondaryMaterialSource;
 import com.tridevmc.architecture.common.block.state.BlockStateArchitecture;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.common.shape.EnumShape;
@@ -41,7 +42,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
-public final class BlockWindow extends BlockShape<BlockWindow> {
+public class BlockWindow extends BlockShape<BlockWindow> {
 
     public static final BooleanProperty GLAZED = BooleanProperty.create("glazed");
     private static final ImmutableList<String> FRAME_PARTS = ImmutableList.of(
@@ -58,22 +59,32 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
     private record Layout(BlockStateShape state, ImmutableList<String> parts) {
     }
 
-    private final Map<Layout, VoxelShape> connectedBounds = CacheBuilder.newBuilder().maximumSize(256)
-            .<Layout, VoxelShape>build().asMap();
+    protected record Bounds(VoxelShape selection, VoxelShape collision) {
+    }
+
+    private final Map<Layout, Bounds> connectedBounds = CacheBuilder.newBuilder().maximumSize(256)
+            .<Layout, Bounds>build().asMap();
 
     public BlockWindow(EnumShape shape) {
-        super(shape);
+        this(shape, propertiesFor(shape));
+    }
+
+    protected BlockWindow(EnumShape shape, Properties properties) {
+        super(shape, properties);
         this.registerDefaultState(this.defaultBlockState().setValue(GLAZED, false));
     }
 
     public static boolean supports(EnumShape shape) {
-        return shape == EnumShape.WINDOW_FRAME || shape == EnumShape.WINDOW_CORNER || shape == EnumShape.WINDOW_MULLION;
+        return shape == EnumShape.WINDOW_FRAME || shape == EnumShape.WINDOW_CORNER
+                || shape == EnumShape.WINDOW_MULLION || shape == EnumShape.WINDOW_SMART
+                || shape == EnumShape.WINDOW_MULLION_SMART;
     }
 
     public static ImmutableList<String> frameParts(EnumShape shape) {
         return switch (shape) {
             case WINDOW_CORNER -> CORNER_PARTS;
             case WINDOW_MULLION -> MULLION_PARTS;
+            case WINDOW_SMART, WINDOW_MULLION_SMART -> SmartWindowConnections.preview(shape, false);
             default -> FRAME_PARTS;
         };
     }
@@ -99,11 +110,15 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
 
     public ImmutableList<IPart<String, PolygonData>> getMeshPartsForState(BlockGetter level, BlockPos pos,
                                                                           BlockStateShape state) {
-        var parts = WindowConnections.parts(level, pos, state);
+        var parts = this.partNames(level, pos, state);
         return parts == null ? this.getMeshPartsForState(state) : this.meshParts(state, parts);
     }
 
-    private ImmutableList<IPart<String, PolygonData>> meshParts(BlockStateShape state, ImmutableList<String> names) {
+    protected @Nullable ImmutableList<String> partNames(BlockGetter level, BlockPos pos, BlockStateShape state) {
+        return WindowConnections.parts(level, pos, state);
+    }
+
+    protected ImmutableList<IPart<String, PolygonData>> meshParts(BlockStateShape state, ImmutableList<String> names) {
         var mesh = this.getMeshForState(state);
         return names.stream().map(mesh::getPart).collect(ImmutableList.toImmutableList());
     }
@@ -130,8 +145,8 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
             if (plane != null) {
                 state = state.setValue(ShapeOrientationPropertyAxis.INSTANCE, plane);
                 var turn = ShapeOrientationPropertyTurn.INSTANCE;
-                if (state instanceof BlockStateShape mullion && state.hasProperty(turn)) {
-                    var unturned = (BlockStateShape) mullion.setValue(turn, EnumTurn.UNTURNED);
+                if (state instanceof BlockStateShape pane && state.hasProperty(turn)) {
+                    var unturned = (BlockStateShape) pane.setValue(turn, EnumTurn.UNTURNED);
                     var height = neighbor.getTransform().transformDirection(Direction.UP).getAxis();
                     var current = unturned.getTransform().transformDirection(Direction.UP).getAxis();
                     return unturned.setValue(turn, current == height ? EnumTurn.UNTURNED : EnumTurn.TURNED);
@@ -146,17 +161,27 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
         if (!(state instanceof BlockStateShape shapeState)) {
             return super.getCollisionShape(state, level, pos, context);
         }
-        var names = WindowConnections.parts(level, pos, shapeState);
+        var bounds = this.connectedBounds(level, pos, shapeState);
+        return bounds == null ? super.getCollisionShape(state, level, pos, context) : bounds.collision();
+    }
+
+    protected @Nullable Bounds connectedBounds(BlockGetter level, BlockPos pos, BlockStateShape shapeState) {
+        var names = this.partNames(level, pos, shapeState);
         if (names == null) {
-            return super.getCollisionShape(state, level, pos, context);
+            return null;
         }
         return this.connectedBounds.computeIfAbsent(new Layout(shapeState, names), layout -> {
             var bounds = Shapes.empty();
             for (var box : this.boxes(this.meshParts(layout.state(), layout.parts()), layout.state().getTransform())) {
                 bounds = Shapes.or(bounds, Shapes.create(box.toMC()));
             }
-            return bounds;
+            return new Bounds(bounds, ShapeCollision.snapToGrid(bounds));
         });
+    }
+
+    @Override
+    public VoxelShape getCollisionShapeForState(BlockStateShape state) {
+        return ShapeCollision.snapToGrid(state.getShape());
     }
 
     @Override
@@ -186,19 +211,21 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                             Player player, InteractionHand hand, BlockHitResult hit) {
         if (state.getValue(GLAZED) || !(stack.getItem() instanceof BlockItem item)
-                || !(item.getBlock() == Blocks.GLASS_PANE || item.getBlock() instanceof StainedGlassPaneBlock)
-                || !(level.getBlockEntity(pos) instanceof BlockEntityShape window)) {
+                || !(item.getBlock() == Blocks.GLASS_PANE || item.getBlock() instanceof StainedGlassPaneBlock)) {
             return super.useItemOn(stack, state, level, pos, player, hand, hit);
         }
-        var glazed = state.setValue(GLAZED, true);
-        if (!level.isUnobstructed(glazed, pos, CollisionContext.placementContext(player))) {
-            return InteractionResult.FAIL;
-        }
-        if (!level.isClientSide() && level.setBlock(pos, glazed, Block.UPDATE_ALL)) {
-            window.setSecondaryMaterialState(item.getBlock().defaultBlockState());
-            stack.consume(1, player);
-        }
-        return InteractionResult.SUCCESS;
+        return this.applySecondaryMaterial(stack, state, level, pos, player, item.getBlock().defaultBlockState(),
+                SecondaryMaterialSource.PANE);
+    }
+
+    @Override
+    protected boolean acceptsCladding() {
+        return true;
+    }
+
+    @Override
+    protected BlockState stateWithSecondaryMaterial(BlockState state) {
+        return state.setValue(GLAZED, true);
     }
 
     public InteractionResult chisel(BlockStateShape state, Level level, BlockPos pos, Player player, Vec3 point, Direction face) {
@@ -239,10 +266,10 @@ public final class BlockWindow extends BlockShape<BlockWindow> {
         }
         if (!level.isClientSide() && level.setBlock(pos, state.setValue(GLAZED, false), Block.UPDATE_ALL)) {
             var pane = window.getSecondaryMaterialState();
-            window.setSecondaryMaterialState(null);
             if (!player.isCreative()) {
-                pane.ifPresent(material -> Block.popResource(level, pos, new ItemStack(material.getBlock())));
+                pane.ifPresent(material -> Block.popResource(level, pos, this.secondaryStack(window, material)));
             }
+            window.setSecondaryMaterialState(null, SecondaryMaterialSource.PANE);
         }
         return InteractionResult.SUCCESS;
     }

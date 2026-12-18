@@ -16,8 +16,8 @@ ext {
     mappingsMinecraftVersion = "26.3"
     mappingsVersion = "2024.12.22"
 
-    neoForgeVersion = "26.3.0.103"
-    neoForgeVersionRange = "[26.3.0.103,26.4)"
+    neoForgeVersion = "26.3.0.119"
+    neoForgeVersionRange = "[26.3.0.119,26.4)"
     loaderVersionRange = "[2,)"
 }
 

@@ -23,7 +23,7 @@ public class ShapePlacementLogicFacingWithFlip implements IShapePlacementLogic<B
         var faceClicked = hitResult.getDirection();
         return ShapeOrientation.forProperties(
                 ShapeOrientationPropertyFacing.of(faceClicked.getOpposite()),
-                ShapeOrientationPropertyFlip.of(placer.isCrouching() ? EnumFlip.FLIPPED : EnumFlip.STANDARD)
+                ShapeOrientationPropertyFlip.of(placer.isSecondaryUseActive() ? EnumFlip.FLIPPED : EnumFlip.STANDARD)
         );
     }
 

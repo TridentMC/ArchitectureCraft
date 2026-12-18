@@ -5,9 +5,12 @@ import com.tridevmc.architecture.client.render.model.resolver.IQuadMetadataResol
 import com.tridevmc.architecture.core.math.ITrans3;
 import com.tridevmc.architecture.core.math.ITrans3Immutable;
 import com.tridevmc.architecture.core.model.mesh.CullFace;
+import com.tridevmc.architecture.core.model.mesh.IFace;
 import com.tridevmc.architecture.core.model.mesh.IMesh;
+import com.tridevmc.architecture.core.model.mesh.IPart;
 import com.tridevmc.architecture.core.model.mesh.IPolygonData;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
@@ -15,8 +18,8 @@ import net.neoforged.neoforge.client.model.pipeline.QuadBakingVertexConsumer;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
-import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * A baked quad container provider that uses a mesh to generate the quads.
@@ -28,6 +31,9 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
 
     private final IMesh<I, D> mesh;
     private final Map<ITrans3Immutable, IMesh<I, D>> cache;
+    private final Map<I, Map<ITrans3Immutable, IPart<I, D>>> partCache = Maps.newConcurrentMap();
+    private final Map<I, CullFace> partCullFaces = Maps.newConcurrentMap();
+    private static final Predicate<Direction> ALL_FACES = direction -> true;
 
     public BakedQuadContainerProviderMesh(IMesh<I, D> mesh) {
         this.mesh = mesh;
@@ -55,16 +61,65 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
         return this.getQuadsTakesAll(partId, null, null, null, null, metadataResolver, transform, forceRebuild);
     }
 
-    private final IBakedQuadContainer getQuadsTakesAll(@Nullable I partId, @Nullable BlockGetter level, @Nullable BlockPos pos, @Nullable BlockState state, @Nullable ItemStack stack, IQuadMetadataResolver<D> metadataResolver, ITrans3 transform, boolean forceRebuild) {
-        // We ignore forceRebuild here, as we're not actually caching the resulting containers themselves.
-        var containerBuilder = new BakedQuadContainer.Builder();
+    public IBakedQuadContainer getSelectedQuads(List<I> parts, BlockGetter level, BlockPos pos, BlockState state,
+                                                IQuadMetadataResolver<D> metadataResolver, ITrans3 transform,
+                                                Predicate<Direction> isVisible) {
+        var builder = new BakedQuadContainer.Builder();
         var baker = new QuadBakingVertexConsumer();
-        var m = this.getMesh(transform.asImmutable());
-        var faces = partId == null ? m.getFaces() : Objects.requireNonNull(m.getPart(partId), "Unable to find part with id: " + partId + " on mesh: " + this.mesh.getName()).getFaces();
+        var frame = transform.asImmutable();
+        for (var partId : parts) {
+            var side = this.partCullFaces.computeIfAbsent(partId, this::partCullFace);
+            if (side == CullFace.NONE || isVisible.test(frame.transformDirection(side.toDirection()))) {
+                this.bake(this.faces(partId, frame), level, pos, state, null, metadataResolver, isVisible, baker, builder);
+            }
+        }
+        return builder.build();
+    }
+
+    private IBakedQuadContainer getQuadsTakesAll(@Nullable I partId, @Nullable BlockGetter level, @Nullable BlockPos pos,
+                                                 @Nullable BlockState state, @Nullable ItemStack stack,
+                                                 IQuadMetadataResolver<D> metadataResolver, ITrans3 transform,
+                                                 boolean forceRebuild) {
+        var builder = new BakedQuadContainer.Builder();
+        this.bake(this.faces(partId, transform.asImmutable()), level, pos, state, stack, metadataResolver, ALL_FACES,
+                new QuadBakingVertexConsumer(), builder);
+        return builder.build();
+    }
+
+    private List<IFace<D>> faces(@Nullable I partId, ITrans3Immutable frame) {
+        if (partId == null) {
+            return this.getMesh(frame).getFaces();
+        }
+        var part = this.mesh.getPart(partId);
+        return this.partCache.computeIfAbsent(partId, id -> Maps.newConcurrentMap())
+                .computeIfAbsent(frame, t -> frame.equals(ITrans3Immutable.IDENTITY) ? part : part.transform(t, true)).getFaces();
+    }
+
+    private CullFace partCullFace(I partId) {
+        var side = CullFace.NONE;
+        for (var face : this.mesh.getPart(partId).getFaces()) {
+            for (var polygon : face.getPolygons()) {
+                var data = polygon.getPolygonData();
+                var direction = CullFace.fromDirection(data.face().toDirection());
+                if (data.cullFace() == CullFace.NONE || (side != CullFace.NONE && side != direction)) {
+                    return CullFace.NONE;
+                }
+                side = direction;
+            }
+        }
+        return side;
+    }
+
+    private void bake(List<IFace<D>> faces, @Nullable BlockGetter level, @Nullable BlockPos pos,
+                      @Nullable BlockState state, @Nullable ItemStack stack, IQuadMetadataResolver<D> metadataResolver,
+                      Predicate<Direction> isVisible, QuadBakingVertexConsumer baker, BakedQuadContainer.Builder builder) {
         for (var face : faces) {
             for (var polygon : face.getPolygons()) {
                 var polygonData = polygon.getPolygonData();
                 var isCulled = polygonData.cullFace() != CullFace.NONE;
+                if (isCulled && !isVisible.test(polygonData.face().toDirection())) {
+                    continue;
+                }
                 var material = metadataResolver.getMaterial(level, pos, state, stack, polygonData);
                 var texture = material.sprite();
                 var tintIndex = metadataResolver.getTintIndex(level, pos, state, stack, polygonData);
@@ -88,10 +143,9 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                             .setUv2(1, 0)
                             .setUv1(1, 0);
                 }
-                containerBuilder.addQuad(baker.bakeQuad(), isCulled);
+                builder.addQuad(baker.bakeQuad(), isCulled);
             }
         }
-        return containerBuilder.build();
     }
 
 }

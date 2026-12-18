@@ -33,7 +33,14 @@ public class BlockArchitecture extends Block {
     }
 
     public BlockArchitecture(Properties properties) {
+        this(properties, true);
+    }
+
+    protected BlockArchitecture(Properties properties, boolean buildStateDefinition) {
         super(properties);
+        if (!buildStateDefinition) {
+            return;
+        }
         // We use a custom BlockState implementation, so we have to use reflection to force the state definition to use it.
         var builder = new StateDefinition.Builder<Block, BlockState>(this);
         this.createBlockStateDefinition(builder);

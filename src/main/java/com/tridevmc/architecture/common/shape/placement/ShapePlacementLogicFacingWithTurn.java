@@ -3,8 +3,11 @@ package com.tridevmc.architecture.common.shape.placement;
 import com.google.common.collect.ImmutableCollection;
 import com.google.common.collect.ImmutableList;
 import com.tridevmc.architecture.common.block.BlockArchitecture;
-import com.tridevmc.architecture.common.shape.orientation.*;
-import com.tridevmc.architecture.core.ArchitectureLog;
+import com.tridevmc.architecture.common.shape.orientation.EnumTurn;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientation;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationProperty;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertyFacing;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertyTurn;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
@@ -22,35 +25,17 @@ public class ShapePlacementLogicFacingWithTurn implements IShapePlacementLogic<B
 
     @Override
     public @NotNull ShapeOrientation getShapeOrientationForPlacement(@NotNull BlockArchitecture beingPlaced, @NotNull Level level, @NotNull BlockPos placementPos, @NotNull Player placer, @NotNull BlockHitResult hitResult) {
-        // Facing is determined by the face of the block that was hit
-        var faceClicked = hitResult.getDirection();
-        var facing = placer.isCrouching() ? faceClicked : faceClicked.getOpposite();
-        
-        var playerFacing = placer.getDirection();
-        var turn = EnumTurn.UNTURNED;
-        
-        if (faceClicked.getAxis().isVertical()) {
-            if (playerFacing.getAxis() == Direction.Axis.X) { // Looking east/west
-                turn = EnumTurn.TURNED;
-            }
-        } else {
-            // Check if the player is looking at the block directly (roughly) by checking if the player's facing direction is aligned with the clicked face
-            if(playerFacing.getAxis() == facing.getAxis()) {
-                turn = EnumTurn.TURNED; // Player is looking directly at the block
-            }
+        var aligned = ArchPlacement.align(beingPlaced, level, placer, hitResult);
+        if (aligned != null) {
+            return aligned;
         }
-
-        ArchitectureLog.info(
-                "Player is facing {} while placing a shape on the {} face, resulting in facing {} and turn {}",
-                playerFacing,
-                faceClicked,
-                facing,
-                turn
-        );
-
+        var face = hitResult.getDirection();
+        var facing = placer.isSecondaryUseActive() ? face : face.getOpposite();
+        var depth = ShapePlacementLogicOnFace.tangent(face, placer).getAxis();
+        var turned = face.getAxis().isVertical() ? depth == Direction.Axis.X : depth == Direction.Axis.Y;
         return ShapeOrientation.forProperties(
                 ShapeOrientationPropertyFacing.of(facing),
-                ShapeOrientationPropertyTurn.of(turn)
+                ShapeOrientationPropertyTurn.of(turned ? EnumTurn.TURNED : EnumTurn.UNTURNED)
         );
     }
 

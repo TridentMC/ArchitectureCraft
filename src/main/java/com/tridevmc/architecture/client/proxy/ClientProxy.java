@@ -24,7 +24,11 @@
 
 package com.tridevmc.architecture.client.proxy;
 
+import com.tridevmc.architecture.client.ArchitectureConfig;
 import com.tridevmc.architecture.client.debug.ArchitectureDebugEventListeners;
+import com.tridevmc.architecture.client.render.ShapeBreakParticles;
+import com.tridevmc.architecture.client.render.ShapeOutline;
+import com.tridevmc.architecture.client.render.ShapeSectionRenderer;
 import com.tridevmc.architecture.client.render.model.geometry.ArchitectureBlockModel;
 import com.tridevmc.architecture.client.render.model.geometry.ArchitectureItemModel;
 import com.tridevmc.architecture.client.render.model.impl.BakedModelSawbench;
@@ -32,20 +36,36 @@ import com.tridevmc.architecture.common.ArchitectureMod;
 import com.tridevmc.architecture.common.proxy.CommonProxy;
 import com.tridevmc.architecture.common.ui.ArchitectureUIHooks;
 
+import com.tridevmc.compound.config.CompoundConfig;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.Block;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.client.event.RegisterBlockStateModels;
 import net.neoforged.neoforge.client.event.RegisterItemModelsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 public class ClientProxy extends CommonProxy {
+    private static ArchitectureConfig config;
+
+    public ClientProxy(ModContainer container) {
+        config = CompoundConfig.of(ArchitectureConfig.class, container);
+    }
+
+    public static boolean useShapeLighting() {
+        return config != null && config.experimentalShapeLighting;
+    }
+
 
     @Override
     public void setup(FMLCommonSetupEvent e) {
         super.setup(e);
+        NeoForge.EVENT_BUS.addListener(ShapeOutline::extract);
+        NeoForge.EVENT_BUS.addListener(ShapeSectionRenderer::addGeometry);
         if (!FMLEnvironment.isProduction())
             NeoForge.EVENT_BUS.register(ArchitectureDebugEventListeners.class);
     }
@@ -65,6 +85,11 @@ public class ClientProxy extends CommonProxy {
     @SubscribeEvent
     public void onMenuScreenRegisterEvent(RegisterMenuScreensEvent e) {
         ArchitectureUIHooks.register(e);
+    }
+
+    @SubscribeEvent
+    public void onClientExtensions(RegisterClientExtensionsEvent event) {
+        event.registerBlock(ShapeBreakParticles.INSTANCE, ArchitectureMod.CONTENT.blockShapes.values().toArray(Block[]::new));
     }
 
     @Override

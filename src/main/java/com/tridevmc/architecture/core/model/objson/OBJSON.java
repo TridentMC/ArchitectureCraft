@@ -43,6 +43,20 @@ public record OBJSON(OBJSONData data, IMesh<String, PolygonData> mesh, IVoxelize
         return new OBJSON(OBJSONData.fromResource(location), trans, blockResolution);
     }
 
+    public static IMesh<String, PolygonData> loadMesh(Identifier location) {
+        return createMesh(OBJSONData.fromResource(location)).transform(ITrans3.BLOCK_CENTER, false);
+    }
+
+    private static Vertex vertex(OBJSONData.FaceData face, OBJSONData.VertexData vertex) {
+        var n = vertex.normal();
+        var f = face.normal();
+        // Some exports smooth across sharp edges, including the corners of slabs.
+        if (n == null || n[0] * f[0] + n[1] * f[1] + n[2] * f[2] < Math.cos(Math.PI / 8)) {
+            n = f;
+        }
+        return new Vertex(vertex.pos(), n, vertex.uv());
+    }
+
     private static IMesh<String, PolygonData> createMesh(OBJSONData data) {
         // TODO: Might be able to simplify this now that our faces pool vertices for faster transforms just like OBJSON does?
         // OBJSON stores parts and faces in a slightly different way to how our mesh implementation, so we'll need to convert as we build.
@@ -60,7 +74,7 @@ public record OBJSON(OBJSONData data, IMesh<String, PolygonData> mesh, IVoxelize
 
                 for (int vertIndex : triData.vertices()) {
                     var vertData = faceData.vertices()[vertIndex];
-                    tri.addVertex(new Vertex(vertData.pos(), faceData.normal(), vertData.uv()));
+                    tri.addVertex(vertex(faceData, vertData));
                 }
 
                 face.addPolygon(tri.setData(
@@ -75,7 +89,7 @@ public record OBJSON(OBJSONData data, IMesh<String, PolygonData> mesh, IVoxelize
 
                 for (int vertIndex : quadData.vertices()) {
                     var vertData = faceData.vertices()[vertIndex];
-                    quad.addVertex(new Vertex(vertData.pos(), faceData.normal(), vertData.uv()));
+                    quad.addVertex(vertex(faceData, vertData));
                 }
 
                 face.addPolygon(quad.setData(

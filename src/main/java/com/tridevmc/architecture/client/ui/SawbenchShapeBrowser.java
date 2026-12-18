@@ -2,7 +2,6 @@ package com.tridevmc.architecture.client.ui;
 
 import com.tridevmc.architecture.common.shape.EnumShape;
 import com.tridevmc.architecture.common.shape.EnumShapeCategory;
-import com.tridevmc.compound.ui.element.Box;
 import com.tridevmc.compound.ui.element.Button;
 import com.tridevmc.compound.ui.element.EnumSelectionMode;
 import com.tridevmc.compound.ui.element.ILazyCollection;
@@ -13,17 +12,20 @@ import com.tridevmc.compound.ui.element.Label;
 import com.tridevmc.compound.ui.element.ListView;
 import com.tridevmc.compound.ui.element.Row;
 import com.tridevmc.compound.ui.element.ScrollArea;
-import com.tridevmc.compound.ui.element.Spacer;
+import com.tridevmc.compound.ui.element.Sprite;
 import com.tridevmc.compound.ui.element.Stack;
+import com.tridevmc.compound.ui.element.Surface;
 import com.tridevmc.compound.ui.element.TextInput;
 import com.tridevmc.compound.ui.element.Tooltip;
 import com.tridevmc.compound.ui.layout.Alignment;
 import com.tridevmc.compound.ui.scope.ICompositionScope;
+import com.tridevmc.compound.ui.sprite.IScreenSprite;
 
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.Arrays;
@@ -33,6 +35,10 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 final class SawbenchShapeBrowser {
+    private static final int GRID_COLUMNS = 8;
+    private static final IScreenSprite RECIPE_SLOT = IScreenSprite.of(
+            Identifier.withDefaultNamespace("container/slot"));
+
     private final ILazySource.Mutable<EnumShape, EnumShape> source =
             ILazySource.mutable(EnumShapeCategory.ALL.getShapes(), shape -> shape);
     private final ListView<EnumShapeCategory> categories = new ListView<>();
@@ -43,9 +49,6 @@ final class SawbenchShapeBrowser {
     private final Function<EnumShape, ItemStack> preview;
     private EnumShapeCategory category = EnumShapeCategory.ALL;
     private boolean syncingSelection;
-
-    private static final int CATEGORY_WIDTH = 84;
-    private static final int CELL_SIZE = 24;
 
     SawbenchShapeBrowser(Function<EnumShape, ItemStack> preview, Consumer<EnumShape> onSelection) {
         this.preview = preview;
@@ -65,9 +68,10 @@ final class SawbenchShapeBrowser {
                         .withStyle(ChatFormatting.GRAY))
                 .setResponder(this::filter);
         this.clear.addPressListener((x, y) -> this.search.setValue(""));
+        this.clear.setEnabled(false);
     }
 
-    void compose(ICompositionScope scope, int width, int height) {
+    void composeSearch(ICompositionScope scope) {
         scope.e(new Row(), toolbar -> {
             toolbar.layout().fillMaxWidth().fixedHeight(18).spacing(4);
             toolbar.e(this.search, input -> input.layout().weight(1).fixedHeight(18));
@@ -78,36 +82,36 @@ final class SawbenchShapeBrowser {
                         0xFFFFFF, true)));
             });
         });
-        scope.e(new Spacer(0, 4));
-        scope.e(new Row(), browser -> {
-            browser.layout().fillMaxWidth().fixedHeight(height).spacing(8);
-            browser.e(this.categories, list ->
-                    list.layout().fixedWidth(CATEGORY_WIDTH).fillMaxHeight());
-            browser.e(new Stack(), shapes -> {
-                shapes.layout().weight(1).fillMaxHeight();
-                shapes.e(new Label(() -> this.source.size() == 0
-                        ? Component.translatable("container.architecturecraft.sawbench.no_matches")
-                        : Component.empty(), () -> 0x404040, () -> false).setWrap(true),
-                        empty -> empty.layout().fillMaxWidth());
-                shapes.e(this.shapeScroll, scroll -> {
-                    scroll.layout().fillMax();
-                    int columns = Math.max(1, (width - CATEGORY_WIDTH - 8 - 12 - 4) / CELL_SIZE);
-                    scroll.fillSlot(ScrollArea.CONTENT_SLOT, content -> content.e(new Box(), inset -> {
-                        inset.layout().padding(2);
-                        inset.e(ILazyCollection.grid(this.source, columns, CELL_SIZE, CELL_SIZE, 0,
-                                this::composeShape).selection(this.selection));
-                    }));
-                });
+    }
+
+    void composeCategories(ICompositionScope scope, int width) {
+        scope.e(this.categories, list -> list.layout().fixedWidth(width).fillMaxHeight());
+    }
+
+    void composeGrid(ICompositionScope scope) {
+        scope.e(new Stack(), shapes -> {
+            shapes.layout().fillMaxHeight().weight(1);
+            shapes.e(new Surface(0xFF8B8B8B, 0xFF555555, 1), background -> background.layout().fillMax());
+            shapes.e(new Label(() -> this.source.size() == 0
+                    ? Component.translatable("container.architecturecraft.sawbench.no_matches")
+                    : Component.empty(), () -> 0xFFFFFF, () -> true).setWrap(true),
+                    empty -> empty.layout().fillMaxWidth().margin(3));
+            shapes.e(this.shapeScroll, scroll -> {
+                scroll.layout().fillMax();
+                scroll.fillSlot(ScrollArea.CONTENT_SLOT, content ->
+                        content.e(ILazyCollection.grid(this.source, GRID_COLUMNS, SawbenchPanel.SLOT_SIZE,
+                                SawbenchPanel.SLOT_SIZE, 0, this::composeShape).selection(this.selection)));
             });
         });
     }
 
     private void composeShape(EnumShape shape, ICompositionScope scope) {
         scope.e(new Tooltip(Component.translatable(shape.getLocalizationKey())), tooltip -> {
-            tooltip.layout().fixedSize(CELL_SIZE, CELL_SIZE);
-            tooltip.fillSlot(Tooltip.CONTENT_SLOT, content -> content.e(new Box(), icon -> {
-                icon.layout().fillMax().contentAlignment(Alignment.CENTER);
-                icon.e(new ItemDisplay(() -> this.preview.apply(shape)));
+            tooltip.layout().fixedSize(SawbenchPanel.SLOT_SIZE, SawbenchPanel.SLOT_SIZE);
+            tooltip.fillSlot(Tooltip.CONTENT_SLOT, content -> content.e(new Stack(), tile -> {
+                tile.layout().fillMax().contentAlignment(Alignment.CENTER);
+                tile.e(new Sprite(RECIPE_SLOT), background -> background.layout().fillMax());
+                tile.e(new ItemDisplay(() -> this.preview.apply(shape)));
             }));
         });
     }
@@ -144,5 +148,13 @@ final class SawbenchShapeBrowser {
         } finally {
             this.syncingSelection = false;
         }
+    }
+
+    boolean clearFocusedSearch() {
+        if (!this.search.isFocused() || this.search.getValue().isEmpty()) {
+            return false;
+        }
+        this.search.setValue("");
+        return true;
     }
 }

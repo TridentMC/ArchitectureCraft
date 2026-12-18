@@ -33,7 +33,9 @@ public class UISawbench extends ComposedUIContainer<ContainerSawbench> {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (event.key() == InputConstants.KEY_ESCAPE) {
-            this.onClose();
+            if (!this.panel.clearFocusedSearch()) {
+                this.onClose();
+            }
             return true;
         }
         return super.keyPressed(event);

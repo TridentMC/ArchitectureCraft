@@ -33,7 +33,7 @@ public class ShapePlacementLogicPointedByPlacedFace implements IShapePlacementLo
             @NotNull BlockHitResult hitResult) {
         var hitDir = hitResult.getDirection();
         return ShapeOrientation.forProperties(
-                ShapeOrientationPropertyFacing.of(placer.isCrouching() ? hitDir.getOpposite() : hitDir)
+                ShapeOrientationPropertyFacing.of(placer.isSecondaryUseActive() ? hitDir.getOpposite() : hitDir)
         );
     }
 

@@ -1,10 +1,10 @@
 package com.tridevmc.architecture.client.render.model.baked;
 
-import com.google.common.collect.HashBasedTable;
-import com.google.common.collect.Table;
-import com.google.common.collect.Tables;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.tridevmc.architecture.client.render.model.resolver.IQuadMetadataResolver;
 import com.tridevmc.architecture.core.math.ITrans3;
+import com.tridevmc.architecture.core.math.ITrans3Immutable;
 import com.tridevmc.architecture.core.model.mesh.IMesh;
 import com.tridevmc.architecture.core.model.mesh.IPolygonData;
 import org.jetbrains.annotations.Nullable;
@@ -18,7 +18,13 @@ import org.jetbrains.annotations.Nullable;
  */
 public class BakedQuadContainerProviderMeshCached<I, D extends IPolygonData<D>> extends BakedQuadContainerProviderMesh<I, D> {
 
-    private final Table<IQuadMetadataResolver<D>, ITrans3, IBakedQuadContainer> cache = Tables.synchronizedTable(HashBasedTable.create());
+    private final Cache<Key<I, D>, IBakedQuadContainer> cache = CacheBuilder.newBuilder()
+            .concurrencyLevel(1)
+            .maximumWeight(4096)
+            .<Key<I, D>, IBakedQuadContainer>weigher((key, quads) -> Math.max(16, quads.allQuads().size()))
+            .build();
+
+    private record Key<I, D>(@Nullable I part, IQuadMetadataResolver<D> resolver, ITrans3Immutable transform) {}
 
     public BakedQuadContainerProviderMeshCached(IMesh<I, D> mesh) {
         super(mesh);
@@ -26,13 +32,16 @@ public class BakedQuadContainerProviderMeshCached<I, D extends IPolygonData<D>> 
 
     @Override
     public IBakedQuadContainer getQuads(@Nullable I partId, IQuadMetadataResolver<D> metadataResolver, ITrans3 transform, boolean forceRebuild) {
-        // If we're forcing a rebuild, or the cache doesn't contain the data, then rebuild the quad container and cache it.
-        if (forceRebuild || !this.cache.contains(metadataResolver, transform)) {
-            var quadContainer = super.getQuads(partId, metadataResolver, transform, forceRebuild);
-            this.cache.put(metadataResolver, transform, quadContainer);
-            return quadContainer;
+        var key = new Key<>(partId, metadataResolver, transform.asImmutable());
+        if (!forceRebuild) {
+            var cached = this.cache.getIfPresent(key);
+            if (cached != null) {
+                return cached;
+            }
         }
-        return this.cache.get(metadataResolver, transform);
+        var baked = super.getQuads(partId, metadataResolver, key.transform(), forceRebuild);
+        this.cache.put(key, baked);
+        return baked;
     }
 
 }

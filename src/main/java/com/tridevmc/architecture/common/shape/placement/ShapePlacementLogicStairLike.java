@@ -46,13 +46,14 @@ public class ShapePlacementLogicStairLike implements IShapePlacementLogic<BlockA
             @NotNull Player placer,
             @NotNull BlockHitResult hitResult) {
         var nearestDirection = Direction.orderedByNearest(placer)[0];
-        var playerFacing = placer.isCrouching() ? nearestDirection.getOpposite() : nearestDirection;
+        var secondaryUse = placer.isSecondaryUseActive();
+        var playerFacing = secondaryUse ? nearestDirection.getOpposite() : nearestDirection;
 
         var horizontalDirection = placer.getDirection();
 
         var hitSide = hitResult.getDirection();
-        var hitSection = EnumBlockFaceSection.fromHitResult(horizontalDirection, hitResult);
-        var secondaryUse = placer.isSecondaryUseActive();
+        var hitSection = EnumBlockFaceSection.fromHitResult(horizontalDirection, placementPos, hitResult);
+
         var onHorizontalFace = this.mountOnHorizontalFace && hitSide.getAxis().isVertical() && !secondaryUse;
         // Secondary use on a side face also allows vertical poses.
         var vertical = onHorizontalFace || secondaryUse && hitSide.getAxis().isHorizontal()

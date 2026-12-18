@@ -104,7 +104,7 @@ public class ItemShape extends ItemBlockArchitecture {
     @Override
     protected boolean placeBlock(BlockPlaceContext context, BlockState newState) {
         var result = super.placeBlock(context, newState);
-        if (result && !context.getLevel().isClientSide()) {
+        if (result) {
             BlockEntityShape.getAtOptionally(context.getLevel(), context.getClickedPos()).ifPresentOrElse(shape -> {
                 shape.setBaseMaterialState(getStateFromStack(context.getItemInHand()));
             }, () -> ArchitectureLog.error("Failed to place shape block entity at position: " + context.getClickedPos()));

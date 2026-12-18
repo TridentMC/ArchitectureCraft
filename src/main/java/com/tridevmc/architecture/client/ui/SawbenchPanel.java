@@ -4,7 +4,6 @@ import com.tridevmc.architecture.common.block.container.ContainerSawbench;
 import com.tridevmc.architecture.common.item.ItemShape;
 import com.tridevmc.architecture.common.shape.EnumShape;
 import com.tridevmc.architecture.common.shape.EnumShapeCategory;
-import com.tridevmc.compound.ui.element.Box;
 import com.tridevmc.compound.ui.element.Column;
 import com.tridevmc.compound.ui.element.Grid;
 import com.tridevmc.compound.ui.element.InventorySlot;
@@ -13,6 +12,7 @@ import com.tridevmc.compound.ui.element.Panel;
 import com.tridevmc.compound.ui.element.Row;
 import com.tridevmc.compound.ui.element.Spacer;
 import com.tridevmc.compound.ui.element.Stack;
+import com.tridevmc.compound.ui.element.Surface;
 import com.tridevmc.compound.ui.layout.Alignment;
 import com.tridevmc.compound.ui.scope.ICompositionScope;
 
@@ -27,6 +27,16 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 final class SawbenchPanel {
+    static final int SLOT_SIZE = 18;
+
+    private static final int PANEL_PADDING = 6;
+    private static final int COLUMN_GAP = 8;
+    private static final int CATEGORY_WIDTH = 92;
+    private static final int CUTTING_WIDTH = 84;
+    private static final int INVENTORY_COLUMNS = 9;
+    private static final int INVENTORY_WIDTH = INVENTORY_COLUMNS * SLOT_SIZE;
+    private static final int PANEL_WIDTH = 2 * PANEL_PADDING + CUTTING_WIDTH + COLUMN_GAP + INVENTORY_WIDTH;
+
     private final ContainerSawbench menu;
     private final Map<EnumShape, ItemStack> previews = new EnumMap<>(EnumShape.class);
     private final SawbenchShapeBrowser browser;
@@ -52,22 +62,22 @@ final class SawbenchPanel {
     }
 
     void compose(ICompositionScope scope) {
-        var viewport = scope.getTree().getViewportSize();
-        int width = Math.clamp(viewport.width() - 8, 312, 420);
-        int height = Math.clamp(viewport.height() - 8, 232, 288);
         scope.e(new Stack(), root -> {
-            root.layout().fillMax().contentAlignment(Alignment.CENTER);
+            root.layout().fillMax().padding(4).contentAlignment(Alignment.CENTER);
             root.e(new Panel(), panel -> {
-                panel.layout().fixedSize(width, height);
+                panel.layout().fixedWidth(PANEL_WIDTH).fillMaxHeight().maxHeight(288);
                 panel.fillSlot(Panel.CONTENT_SLOT, content -> content.e(new Column(), column -> {
-                    column.layout().padding(6).fillMax();
+                    column.layout().padding(PANEL_PADDING).fillMax().spacing(PANEL_PADDING);
                     column.e(new Label(Component.translatable("architecturecraft.gui.sawbench.title"),
                             0x404040, false));
-                    column.e(new Spacer(0, 4));
-                    this.browser.compose(column, width - 12, height - 140);
-                    column.e(new Spacer(0, 6));
+                    this.browser.composeSearch(column);
+                    column.e(new Row(), body -> {
+                        body.layout().fillMaxWidth().weight(1).spacing(COLUMN_GAP);
+                        this.browser.composeCategories(body, CATEGORY_WIDTH);
+                        this.browser.composeGrid(body);
+                    });
                     column.e(new Row(), footer -> {
-                        footer.layout().fillMaxWidth().fixedHeight(87).spacing(12);
+                        footer.layout().fillMaxWidth().spacing(COLUMN_GAP).verticalAlignment(Alignment.CENTER);
                         this.composeInventory(footer);
                         this.composeCutting(footer);
                     });
@@ -76,18 +86,22 @@ final class SawbenchPanel {
         });
     }
 
+    boolean clearFocusedSearch() {
+        return this.browser.clearFocusedSearch();
+    }
+
     private void composeInventory(ICompositionScope scope) {
         scope.e(new Column(), inventory -> {
-            inventory.layout().fixedWidth(162);
+            inventory.layout().weight(1);
             inventory.e(new Label(Component.translatable("container.inventory"), 0x404040, false));
             inventory.e(new Spacer(0, 2));
-            inventory.e(new Grid(9), grid -> {
+            inventory.e(new Grid(INVENTORY_COLUMNS), grid -> {
                 for (int i = 2; i < 29; i++) {
                     grid.e(new InventorySlot(this.menu, i));
                 }
             });
             inventory.e(new Spacer(0, 4));
-            inventory.e(new Grid(9), hotbar -> {
+            inventory.e(new Grid(INVENTORY_COLUMNS), hotbar -> {
                 for (int i = 29; i < 38; i++) {
                     hotbar.e(new InventorySlot(this.menu, i));
                 }
@@ -96,14 +110,17 @@ final class SawbenchPanel {
     }
 
     private void composeCutting(ICompositionScope scope) {
-        scope.e(new Box(), cutting -> {
-            cutting.layout().weight(1).fillMaxHeight().contentAlignment(Alignment.CENTER);
-            cutting.e(new Row(), slots -> {
-                slots.layout().spacing(6).verticalAlignment(Alignment.CENTER);
-                slots.e(new InventorySlot(this.menu, 0));
-                slots.e(new Label(Component.literal("→"), 0x404040, false));
-                slots.e(new InventorySlot(this.menu, 1));
-            });
+        scope.e(new Surface(0xFFAAAAAA, 0xFF777777, 1), tray -> {
+            tray.layout().fixedSize(CUTTING_WIDTH, 34);
+            tray.fillSlot(Surface.CONTENT_SLOT, content -> content.e(new Stack(), center -> {
+                center.layout().fillMax().contentAlignment(Alignment.CENTER);
+                center.e(new Row(), slots -> {
+                    slots.layout().spacing(6).verticalAlignment(Alignment.CENTER);
+                    slots.e(new InventorySlot(this.menu, 0));
+                    slots.e(new Label(Component.literal("→"), 0x404040, false));
+                    slots.e(new InventorySlot(this.menu, 1));
+                });
+            }));
         });
     }
 

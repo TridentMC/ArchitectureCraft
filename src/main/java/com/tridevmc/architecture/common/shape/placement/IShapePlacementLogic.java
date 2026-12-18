@@ -22,7 +22,7 @@ public interface IShapePlacementLogic<T extends BlockArchitecture> {
      * @param level        the level the shape is being placed in.
      * @param placementPos the position the shape is being placed at.
      * @param placer       the player placing the shape.
-     * @param hitResult    the hit result of the placement, may be null.
+     * @param hitResult    the hit on the clicked block, including that block's position.
      * @return the orientation for the shape to be placed.
      */
     @NotNull

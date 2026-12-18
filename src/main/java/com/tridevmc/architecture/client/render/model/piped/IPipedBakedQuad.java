@@ -132,19 +132,20 @@ public interface IPipedBakedQuad<Q extends IPipedBakedQuad<Q, V, D>, V extends I
     default void pipe(@NotNull VertexConsumer consumer, @NotNull ITrans3 transform,
                       @NotNull Material.Baked material, int tintIndex) {
         if (consumer instanceof QuadBakingVertexConsumer bakingConsumer) {
-            //noinspection DataFlowIssue - we can set the direction to null as that's a valid value.
             bakingConsumer.setDirection(this.face(transform));
+            bakingConsumer.setShadeOverride(null);
+            bakingConsumer.setAmbientOcclusion(true);
             bakingConsumer.setSprite(material);
             bakingConsumer.setTintIndex(tintIndex);
         }
         @SuppressWarnings("unchecked") Q self = (Q) this;
         var vertices = this.vertices();
         for (V v : vertices) {
-            v.pipe(consumer, self, transform, material.sprite(), tintIndex);
+            v.pipe(consumer, self, transform, material.sprite(), -1);
         }
         if (vertices.size() == 3) {
             // If we have a triangle, we need to add a fourth vertex to make it a quad.
-            vertices.get(2).pipe(consumer, self, transform, material.sprite(), tintIndex);
+            vertices.get(2).pipe(consumer, self, transform, material.sprite(), -1);
         }
     }
 
@@ -158,19 +159,20 @@ public interface IPipedBakedQuad<Q extends IPipedBakedQuad<Q, V, D>, V extends I
     default void pipe(@NotNull VertexConsumer consumer,
                       @NotNull Material.Baked material, int tintIndex) {
         if (consumer instanceof QuadBakingVertexConsumer bakingConsumer) {
-            //noinspection DataFlowIssue - we can set the direction to null as that's a valid value.
-            bakingConsumer.setDirection(this.cullFace());
+            bakingConsumer.setDirection(this.face());
+            bakingConsumer.setShadeOverride(null);
+            bakingConsumer.setAmbientOcclusion(true);
             bakingConsumer.setSprite(material);
             bakingConsumer.setTintIndex(tintIndex);
         }
         @SuppressWarnings("unchecked") Q self = (Q) this;
         var vertices = this.vertices();
         for (V v : vertices) {
-            v.pipe(consumer, self, material.sprite(), tintIndex);
+            v.pipe(consumer, self, material.sprite(), -1);
         }
         if (vertices.size() == 3) {
             // If we have a triangle, we need to add a fourth vertex to make it a quad.
-            vertices.get(2).pipe(consumer, self, material.sprite(), tintIndex);
+            vertices.get(2).pipe(consumer, self, material.sprite(), -1);
         }
     }
 

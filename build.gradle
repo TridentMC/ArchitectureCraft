@@ -15,19 +15,25 @@ apply from: 'project.gradle'
 project.ext.package = project.ext.group + '.' + project.ext.projectName.toLowerCase()
 
 if (project.ext.useElytraVersionFormat) {
+    def gitOutput = { String... args ->
+        providers.exec {
+            commandLine 'git', *args
+            workingDir rootDir
+        }.standardOutput.asText.get().trim()
+    }
     def branch
     if (System.env.BRANCH_NAME) {
         // Jenkins support
         branch = System.env.BRANCH_NAME
     } else {
-        branch = 'git rev-parse --abbrev-ref HEAD'.execute().in.text.trim()
+        branch = gitOutput('rev-parse', '--abbrev-ref', 'HEAD')
     }
     branch = branch.substring(branch.lastIndexOf('/') + 1)
     if (branch == "HEAD") {
-        branch = 'git rev-parse --short HEAD'.execute().in.text.trim()
+        branch = gitOutput('rev-parse', '--short', 'HEAD')
     }
-    def commits = 'git rev-list --count HEAD'.execute().in.text.trim()
-    def dirty = !'git diff-index HEAD'.execute().in.text.trim().isEmpty()
+    def commits = gitOutput('rev-list', '--count', 'HEAD')
+    def dirty = !gitOutput('diff-index', 'HEAD').isEmpty()
     def versionPrefix = (branch ==~ /\d+.*/) ? branch : project.ext.minecraftVersion + '-' + branch
     version = versionPrefix + '-' + project.ext.version + '.' + commits + (dirty ? '-dirty' : '')
 } else {
@@ -101,6 +107,7 @@ configurations {
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 tasks.withType(ProcessResources).configureEach {
+    exclude 'assets/architecturecraft/*.py'
     var replaceProperties = [
             minecraft_version   : project.ext.minecraftVersion, minecraft_version_range: project.ext.minecraftVersionRange,
             neo_version         : project.ext.neoForgeVersion, neo_version_range: project.ext.neoForgeVersionRange,

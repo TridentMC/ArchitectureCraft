@@ -3,6 +3,7 @@ package com.tridevmc.architecture.common.shape.placement;
 import com.tridevmc.architecture.common.block.BlockArchitecture;
 import com.tridevmc.architecture.common.block.BlockShape;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
+import com.tridevmc.architecture.common.shape.EnumShape;
 import com.tridevmc.architecture.common.shape.orientation.EnumSpin;
 import com.tridevmc.architecture.common.shape.orientation.ShapeOrientation;
 import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationProperty;
@@ -63,9 +64,10 @@ public final class ShapePlacementLogicConnected implements IShapePlacementLogic<
         // Replacing a plant or snow does not mean the inferred neighbor was clicked.
         if (!player.isSecondaryUseActive() && level.getBlockState(pos).isAir()) {
             var support = level.getBlockState(pos.relative(hit.getDirection().getOpposite()));
-            if (support.is(block) && support instanceof BlockStateShape shape
+            if (support instanceof BlockStateShape shape && block instanceof BlockShape<?> placing
                     && shape.getBlock() instanceof BlockShape<?> neighbor
-                    && neighbor.getPlacementLogic() instanceof ShapePlacementLogicConnected connection) {
+                    && family(placing.getShape()) == family(neighbor.getGeometryShape(shape))
+                    && neighbor.getGeometryShape(shape).getPlacementLogic() instanceof ShapePlacementLogicConnected connection) {
                 var transform = shape.getTransform();
                 var profile = connection.profile(transform, hit.getDirection());
                 if (profile != Profile.NONE) {
@@ -95,6 +97,17 @@ public final class ShapePlacementLogicConnected implements IShapePlacementLogic<
                     ShapeOrientationPropertySpin.of(upsideDown ? EnumSpin.HALF : EnumSpin.NONE));
         }
         return ShapePlacementLogicStairLike.INSTANCE.getShapeOrientationForPlacement(block, level, pos, player, hit);
+    }
+
+    private static EnumShape family(EnumShape shape) {
+        return switch (shape) {
+            case STAIRS_INNER_CORNER, STAIRS_OUTER_CORNER -> EnumShape.STAIRS;
+            case ROOF_INNER_CORNER, ROOF_OUTER_CORNER -> EnumShape.ROOF_TILE;
+            case ROOF_OVERHANG_INNER_CORNER, ROOF_OVERHANG_OUTER_CORNER -> EnumShape.ROOF_OVERHANG;
+            case DORIC_TRIGLYPH_CORNER, DORIC_METOPE -> EnumShape.DORIC_TRIGLYPH;
+            case ARCHITRAVE_CORNER -> EnumShape.ARCHITRAVE;
+            default -> shape;
+        };
     }
 
     private Profile profile(ITrans3 transform, Direction face) {

@@ -30,8 +30,13 @@ import com.mojang.datafixers.DataFixUtils;
 import com.mojang.datafixers.types.Type;
 import com.mojang.serialization.Codec;
 import com.tridevmc.architecture.common.block.BlockArchitecture;
+import com.tridevmc.architecture.common.block.BlockRoof;
 import com.tridevmc.architecture.common.block.BlockSawbench;
 import com.tridevmc.architecture.common.block.BlockShape;
+import com.tridevmc.architecture.common.block.BlockSmartCornice;
+import com.tridevmc.architecture.common.block.BlockSmartSlope;
+import com.tridevmc.architecture.common.block.BlockSmartTrim;
+import com.tridevmc.architecture.common.block.BlockSmartWindow;
 import com.tridevmc.architecture.common.block.BlockWindow;
 import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
 import com.tridevmc.architecture.common.item.*;
@@ -121,7 +126,9 @@ public class ArchitectureContent {
                         ItemStack.EMPTY)
                 .displayItems((p, o) -> {
                     for (var shape : EnumShape.values()) {
-                        o.accept(this.itemShapes.get(shape).getDefaultInstance());
+                        if (!shape.isGeometryOnly()) {
+                            o.accept(this.itemShapes.get(shape).getDefaultInstance());
+                        }
                     }
                 }).build()
         );
@@ -136,7 +143,18 @@ public class ArchitectureContent {
         this.blockSawbench = this.registerBlock(registry, "sawbench", new BlockSawbench());
         this.blockShapes = Maps.newHashMap();
         for (var shape : EnumShape.values()) {
-            var block = BlockWindow.supports(shape) ? new BlockWindow(shape) : new BlockShape<>(shape);
+            if (shape.isGeometryOnly()) {
+                continue;
+            }
+            var block = switch (shape) {
+                case ROOF, ROOF_SMART_RIDGE, ROOF_SMART_VALLEY, ROOF_TILE, ROOF_INNER_CORNER, ROOF_OUTER_CORNER ->
+                        new BlockRoof(shape);
+                case STAIRS_SMART -> new BlockSmartSlope(shape);
+                case CORNICE_SMART -> new BlockSmartCornice();
+                case ARCHITRAVE_SMART, BALUSTRADE_PLAIN_SMART, BALUSTRADE_FANCY_SMART -> new BlockSmartTrim(shape);
+                case WINDOW_SMART, WINDOW_MULLION_SMART -> new BlockSmartWindow(shape);
+                default -> BlockWindow.supports(shape) ? new BlockWindow(shape) : new BlockShape<>(shape);
+            };
             this.blockShapes.put(shape, this.registerBlock(registry, "shape_" + shape.getName(), block, ItemShape::new));
         }
     }
@@ -150,7 +168,8 @@ public class ArchitectureContent {
 
         itemBlocksToRegister.forEach(e -> registry.register(e.getLeft(), e.getRight()));
         this.itemShapes = Maps.newHashMap();
-        Arrays.stream(EnumShape.values()).forEach(s -> this.itemShapes.put(s, ItemShape.getItemFromShape(s)));
+        Arrays.stream(EnumShape.values()).filter(shape -> !shape.isGeometryOnly())
+                .forEach(s -> this.itemShapes.put(s, ItemShape.getItemFromShape(s)));
     }
 
     private void onDataComponentTypeRegister(RegisterEvent.RegisterHelper<DataComponentType<?>> registry) {

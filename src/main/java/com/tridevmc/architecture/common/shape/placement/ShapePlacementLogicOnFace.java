@@ -45,19 +45,22 @@ public final class ShapePlacementLogicOnFace implements IShapePlacementLogic<Blo
             @NotNull Player player, @NotNull BlockHitResult hit) {
         var normal = hit.getDirection();
         return switch (this.mode) {
-            case EDGE -> edge(normal, faceHit(normal, pos, hit));
+            case EDGE -> along(normal, getEdgeDirection(hit));
             case CORNER -> corner(normal, faceHit(normal, pos, hit));
             case ALONG_LOOK -> along(normal, tangent(normal, player));
             case ARCH -> {
-                var mount = player.isCrouching() ? normal.getOpposite() : normal;
+                var aligned = ArchPlacement.align(block, level, player, hit);
+                if (aligned != null) {
+                    yield aligned;
+                }
+                var mount = player.isSecondaryUseActive() ? normal.getOpposite() : normal;
                 yield encode(mount, cross(tangent(mount, player), mount));
             }
         };
     }
 
     private static FaceHit faceHit(Direction normal, BlockPos pos, BlockHitResult hit) {
-        var basis = ShapeTransformationResolverPointed.INSTANCE.resolve(
-                ShapeOrientation.forProperties(ShapeOrientationPropertyFacing.of(normal)));
+        var basis = getFaceBasis(normal);
         var matrix = basis.matrix();
         var relative = hit.getLocation().subtract(Vec3.atCenterOf(pos));
         // The basis is rigid; its transposed rotation projects the hit onto local X/Z.
@@ -68,14 +71,20 @@ public final class ShapePlacementLogicOnFace implements IShapePlacementLogic<Blo
         return new FaceHit(basis, x, z);
     }
 
-    private static ShapeOrientation edge(Direction normal, FaceHit hit) {
+    public static ITrans3 getFaceBasis(Direction normal) {
+        return ShapeTransformationResolverPointed.INSTANCE.resolve(
+                ShapeOrientation.forProperties(ShapeOrientationPropertyFacing.of(normal)));
+    }
+
+    public static Direction getEdgeDirection(BlockHitResult result) {
+        var hit = faceHit(result.getDirection(), result.getBlockPos(), result);
         Direction forward;
         if (Math.abs(hit.x()) > Math.abs(hit.z()) + EPSILON) {
             forward = hit.x() > 0 ? Direction.EAST : Direction.WEST;
         } else {
             forward = hit.z() < -EPSILON ? Direction.NORTH : Direction.SOUTH;
         }
-        return along(normal, hit.basis().transformDirection(forward));
+        return hit.basis().transformDirection(forward);
     }
 
     private static ShapeOrientation corner(Direction normal, FaceHit hit) {
@@ -92,7 +101,7 @@ public final class ShapePlacementLogicOnFace implements IShapePlacementLogic<Blo
         return encode(cross(forward, up), up);
     }
 
-    private static Direction tangent(Direction normal, Player player) {
+    static Direction tangent(Direction normal, Player player) {
         if (normal.getAxis().isVertical()) {
             return player.getDirection();
         }
@@ -117,14 +126,14 @@ public final class ShapePlacementLogicOnFace implements IShapePlacementLogic<Blo
         return nearest;
     }
 
-    private static Direction cross(Direction a, Direction b) {
+    static Direction cross(Direction a, Direction b) {
         if (a.getAxis() == b.getAxis()) {
             throw new IllegalArgumentException("Frame axes must be orthogonal: " + a + ", " + b);
         }
         return Direction.getApproximateNearest(a.getUnitVec3().cross(b.getUnitVec3()));
     }
 
-    private static ShapeOrientation encode(Direction west, Direction up) {
+    static ShapeOrientation encode(Direction west, Direction up) {
         if (west.getAxis() == up.getAxis()) {
             throw new IllegalArgumentException("Frame axes must be orthogonal: " + west + ", " + up);
         }

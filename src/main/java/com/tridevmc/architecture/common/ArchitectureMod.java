@@ -44,11 +44,11 @@ public class ArchitectureMod {
     public static CommonProxy PROXY;
 
     public ArchitectureMod() {
+        var container = ModLoadingContext.get().getActiveContainer();
         ArchitectureMod.INSTANCE = this;
-        PROXY = FMLEnvironment.getDist().isClient() ? new ClientProxy() : new CommonProxy();
+        PROXY = FMLEnvironment.getDist().isClient() ? new ClientProxy(container) : new CommonProxy();
 
-        var loadingContext = ModLoadingContext.get();
-        var modEventBus = loadingContext.getActiveContainer().getEventBus();
+        var modEventBus = container.getEventBus();
         modEventBus.addListener(this::onSetup);
         modEventBus.register(CONTENT);
         // remove this check once we have an event handler in the commonproxy,

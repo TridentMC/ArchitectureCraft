@@ -96,14 +96,15 @@ public final class ShapePlacementLogicBanister implements IShapePlacementLogic<B
             if (up == face && shape.getBlock() instanceof BlockShape<?> block) {
                 // Stairs rise along local X; the banister's run is local Z.
                 var forward = transform.transformDirection(Direction.EAST);
-                switch (block.getShape()) {
+                var geometry = block.getGeometryShape(shape);
+                switch (geometry) {
                     case STAIRS -> {
                         return ShapePlacementLogicOnFace.along(up, forward);
                     }
                     case STAIRS_INNER_CORNER, STAIRS_OUTER_CORNER -> {
                         return this.alignToCorner(up, forward,
                                 transform.transformDirection(Direction.SOUTH),
-                                block.getShape() == EnumShape.STAIRS_INNER_CORNER,
+                                geometry == EnumShape.STAIRS_INNER_CORNER,
                                 hit.getLocation().subtract(Vec3.atCenterOf(supportPos)));
                     }
                 }

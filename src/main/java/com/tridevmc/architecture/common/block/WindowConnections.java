@@ -91,21 +91,28 @@ final class WindowConnections {
         }
     }
 
-    private static @Nullable BlockStateShape connected(BlockGetter level, BlockPos pos, BlockStateShape state, Direction side) {
+    static @Nullable BlockStateShape connected(BlockGetter level, BlockPos pos, BlockStateShape state, Direction side) {
         var other = compatibleNeighbor(level, pos, state, side);
         if (other == null) {
             return null;
         }
+        return isDisabled(level, pos, side) ? null : other;
+    }
+
+    static boolean isDisabled(BlockGetter level, BlockPos pos, Direction side) {
         var here = BlockEntityShape.getAt(level, pos);
         var there = BlockEntityShape.getAt(level, pos.relative(side));
         return here != null && here.isConnectionDisabled(side)
-                || there != null && there.isConnectionDisabled(side.getOpposite()) ? null : other;
+                || there != null && there.isConnectionDisabled(side.getOpposite());
     }
 
     static @Nullable BlockStateShape compatibleNeighbor(BlockGetter level, BlockPos pos, BlockStateShape state, Direction side) {
         if (!(level.getBlockState(pos.relative(side)) instanceof BlockStateShape other)
                 || !(other.getBlock() instanceof BlockWindow)) {
             return null;
+        }
+        if (state.getBlock() instanceof BlockSmartWindow && other.getBlock() instanceof BlockSmartWindow) {
+            return spine(state) == spine(other) ? other : null;
         }
         var normal = planeAt(state, side);
         if (normal != null) {
@@ -128,6 +135,14 @@ final class WindowConnections {
             return null;
         }
         var transform = state.getTransform();
+        var spine = spine(state);
+        if (window instanceof BlockSmartWindow && side.getAxis() != spine) {
+            for (var axis : Direction.Axis.values()) {
+                if (axis != side.getAxis() && axis != spine) {
+                    return axis;
+                }
+            }
+        }
         if (window.getShape() == EnumShape.WINDOW_CORNER) {
             if (side == transform.transformDirection(Direction.WEST)) {
                 return transform.transformDirection(Direction.NORTH).getAxis();
@@ -165,5 +180,9 @@ final class WindowConnections {
     static boolean cornerSpine(BlockStateShape state, Direction side) {
         return state.getBlock() instanceof BlockWindow window && window.getShape() == EnumShape.WINDOW_CORNER
                 && state.getTransform().transformDirection(Direction.UP).getAxis() == side.getAxis();
+    }
+
+    static Direction.Axis spine(BlockStateShape state) {
+        return state.getTransform().transformDirection(Direction.UP).getAxis();
     }
 }

@@ -5,10 +5,12 @@ import com.tridevmc.architecture.client.debug.ArchitectureDebugEventListeners;
 import com.tridevmc.architecture.common.ArchitectureContent;
 import com.tridevmc.architecture.common.ArchitectureMod;
 import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
+import com.tridevmc.architecture.common.block.entity.BlockEntityShape.SecondaryMaterialSource;
 import com.tridevmc.architecture.common.block.state.BlockStateArchitecture;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.common.item.ItemShape;
 import com.tridevmc.architecture.common.shape.EnumShape;
+import com.tridevmc.architecture.common.shape.ShapeMeshes;
 import com.tridevmc.architecture.common.shape.orientation.ShapeOrientation;
 import com.tridevmc.architecture.common.shape.placement.IShapePlacementLogic;
 import com.tridevmc.architecture.core.ArchitectureLog;
@@ -21,9 +23,11 @@ import com.tridevmc.architecture.core.model.voxelize.IVoxelizer;
 import com.tridevmc.architecture.core.physics.AABB;
 import com.tridevmc.compound.core.reflect.WrappedField;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -43,6 +47,7 @@ import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.common.ItemAbility;
 import org.jetbrains.annotations.Nullable;
@@ -71,12 +76,15 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
     private final EnumShape shape;
 
     public BlockShape(EnumShape shape) {
-        this(shape, BlockBehaviour.Properties.of().setId(
+        this(shape, propertiesFor(shape));
+    }
+
+    protected static Properties propertiesFor(EnumShape shape) {
+        return BlockBehaviour.Properties.of().setId(
                 ResourceKey.create(Registries.BLOCK,
                         Identifier.fromNamespaceAndPath(ArchitectureContent.REGISTRY_PREFIX,
                                 "shape_" + shape.getName())
-                ))
-        );
+                ));
     }
 
     public BlockShape(EnumShape shape, Properties properties) {
@@ -88,14 +96,13 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
     }
 
     public BlockShape(EnumShape shape, Properties properties, Function<BlockStateShape, ShapeOrientation> orientationFunc) {
-        super(properties);
+        // A shape state is shared by opaque and transparent block-entity materials.
+        super(properties.noOcclusion().dynamicShape(), false);
         this.shape = shape;
         // We use a custom BlockState implementation, so we have to use reflection to force the state definition to use it.
         var builder = new StateDefinition.Builder<Block, BlockState>(this);
         var placementLogic = this.shape.getPlacementLogic();
-        // TODO: These shouldn't be null in the future, we just want to compile for now.
-        if (placementLogic != null)
-            placementLogic.getProperties().forEach(builder::add);
+        this.shape.getPlacementLogic().getProperties().forEach(builder::add);
         this.createBlockStateDefinition(builder);
         //noinspection DataFlowIssue -- We know this is not null, we check for it in the static block.
         STATE_DEFINITION.set(this,
@@ -115,29 +122,9 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
         return this.shape.getPlacementLogic();
     }
 
-    /**
-     * Gets the block as a generic type, used when we need to return the block as a generic type.
-     *
-     * @return this cast to the generic type.
-     */
     @SuppressWarnings("unchecked")
     private T self() {
         return (T) this;
-    }
-
-    /**
-     * Gets the block state as a shape state, used when we need to reference our custom state implementation.
-     *
-     * @param state the state to cast.
-     * @return the state cast to our custom state implementation, or null if it is not.
-     */
-    @Nullable
-    private BlockStateShape asShapeState(BlockState state) {
-        if (state instanceof BlockStateShape) {
-            return (BlockStateShape) state;
-        } else {
-            return null;
-        }
     }
 
     /**
@@ -157,67 +144,111 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
      * @return the mesh for the given state.
      */
     public IMesh<String, PolygonData> getMeshForState(BlockStateShape state) {
-        return this.shape.getMesh();
+        return this.getGeometryShape(state).getMesh();
+    }
+
+    public EnumShape getGeometryShape(BlockStateShape state) {
+        return this.shape;
+    }
+
+    public List<EnumShape> getProfileGeometries() {
+        return List.of();
     }
 
     @Override
     public ITrans3Immutable getTransformForState(BlockStateArchitecture state) {
-        var shapeState = this.asShapeState(state);
-        if (shapeState == null) {
-            ArchitectureLog.error("BlockShape#getTransformForState called with a non-shape state, this should not happen.");
+        if (!(state instanceof BlockStateShape shapeState)) {
+            ArchitectureLog.error("BlockShape#getTransformForState called with a non-shape state.");
             return ITrans3.ofIdentity();
         }
-        var transformationResolver = Optional.ofNullable(this.getShape().getTransformationResolver()).orElse(s -> ITrans3.ofIdentity());
-        return transformationResolver.resolve(shapeState).asImmutable();
+        return this.shape.getTransformationResolver().resolve(shapeState).asImmutable();
     }
 
     @Override
     public CompletableFuture<ImmutableList<AABB>> getBoxesForState(BlockStateArchitecture state) {
-        var shapeState = this.asShapeState(state);
-        if (shapeState == null) {
-            ArchitectureLog.error("BlockShape#getBoxesForState called with a non-shape state, this should not happen.");
+        if (!(state instanceof BlockStateShape shapeState)) {
+            ArchitectureLog.error("BlockShape#getBoxesForState called with a non-shape state.");
             return CompletableFuture.completedFuture(DEFAULT_BOX);
         }
-        var transformationResolver = Optional.ofNullable(this.getShape().getTransformationResolver()).orElse(s -> ITrans3.ofIdentity());
-        var voxelizer = shape.getVoxelizer();
-        var transform = transformationResolver.resolve(shapeState);
+        var voxelizer = this.getGeometryShape(shapeState).getVoxelizer();
+        var transform = this.getTransformForState(shapeState);
         var voxelsCompletableFuture = Optional.ofNullable(voxelizer).map(IVoxelizer::voxelize).orElse(CompletableFuture.completedFuture(DEFAULT_BOX));
         return voxelsCompletableFuture.thenApplyAsync(aabbs -> aabbs.stream().map(transform::transformAABB).collect(ImmutableList.toImmutableList()));
+    }
+
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        if (this.hasCollision && state instanceof BlockStateShape shapeState) {
+            return shapeState.getCollisionShape();
+        }
+        return super.getCollisionShape(state, level, pos, context);
+    }
+
+    public VoxelShape getCollisionShapeForState(BlockStateShape state) {
+        var boxes = ShapeMeshes.getCollisionBoxes(this.getGeometryShape(state));
+        return boxes.isEmpty() ? ShapeCollision.snapToGrid(state.getShape())
+                : ShapeCollision.fromBoxes(boxes, state.getTransform());
+    }
+
+    @Override
+    public boolean hidesNeighborFace(BlockGetter level, BlockPos pos, BlockState state,
+                                     BlockState neighborState, Direction direction) {
+        return ShapeFaceCulling.hidesNeighborFace(level, pos, state, neighborState, direction);
     }
 
     @Nullable
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         if (context.getPlayer() == null) {
-            ArchitectureLog.error("BlockShape#getStateForPlacement called with a null player, this should not happen.");
+            ArchitectureLog.error("BlockShape#getStateForPlacement called with a null player.");
             return this.defaultBlockState();
         }
-        ShapeOrientation safeShapeOrientation = null;
+        ShapeOrientation orientation;
         try {
-            safeShapeOrientation = this.getPlacementLogic().getShapeOrientationForPlacement(
+            var placementPos = context.getClickedPos();
+            var placement = this.getPlacementLogic();
+            var clickedPos = context.replacingClickedOnBlock() ? placementPos
+                    : placementPos.relative(context.getClickedFace().getOpposite());
+            orientation = placement.getShapeOrientationForPlacement(
                     this.self(),
                     context.getLevel(),
-                    context.getClickedPos(),
+                    placementPos,
                     context.getPlayer(),
                     new BlockHitResult(
                             context.getClickLocation(),
                             context.getClickedFace(),
-                            context.getClickedPos(),
+                            clickedPos,
                             context.isInside()
                     )
             );
         } catch (Exception e) {
-            ArchitectureLog.error("BlockShape#getStateForPlacement threw an exception, this should not happen.", e);
-            safeShapeOrientation = ShapeOrientation.forState(asShapeState(this.defaultBlockState()));
+            ArchitectureLog.error("BlockShape#getStateForPlacement threw an exception.", e);
+            return this.defaultBlockState();
         }
-        // Defer to the placement logic to get the correct state for the shape.
-        return safeShapeOrientation.applyToState(this.defaultBlockState());
+        return orientation.applyToState(this.defaultBlockState());
     }
 
     @Override
-    public boolean hasDynamicShape() {
-        // By returning true here we tell the game to generate a Cache object on our state.
-        return true;
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (level instanceof ServerLevel server && state instanceof BlockStateShape cornice
+                && CorniceConnections.isCornice(this.shape)) {
+            if (oldState.is(this) && oldState instanceof BlockStateShape previous) {
+                if (previous.getOrientation() == cornice.getOrientation()) {
+                    return;
+                }
+                CorniceConnections.scheduleUpdates(server, pos, previous);
+            }
+            CorniceConnections.scheduleUpdates(server, pos, cornice);
+        }
+    }
+
+    @Override
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
+        if (state instanceof BlockStateShape cornice && CorniceConnections.isCornice(this.shape)) {
+            CorniceConnections.scheduleUpdates(level, pos, cornice);
+        }
     }
 
     @Nullable
@@ -236,7 +267,7 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
             return List.of(shape);
         }
         return entity.getSecondaryMaterialState().filter(material -> !material.isAir())
-                .map(material -> List.of(shape, this.secondaryStack(material)))
+                .map(material -> List.of(shape, this.secondaryStack(entity, material)))
                 .orElseGet(() -> List.of(shape));
     }
 
@@ -251,9 +282,13 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
                 : ItemShape.createStack(this.shape, entity.getEffectiveBaseMaterialState());
     }
 
-    private ItemStack secondaryStack(BlockState material) {
-        return this instanceof BlockWindow ? new ItemStack(material.getBlock())
-                : ArchitectureMod.CONTENT.itemCladding.newStack(material, 1);
+    protected ItemStack secondaryStack(BlockEntityShape entity, BlockState material) {
+        return switch (entity.getSecondaryMaterialSource()) {
+            case SHEET -> ItemShape.createStack(EnumShape.CLADDING_SHEET, material);
+            case CLADDING -> ArchitectureMod.CONTENT.itemCladding.newStack(material, 1);
+            case PANE -> this instanceof BlockWindow ? new ItemStack(material.getBlock())
+                    : ArchitectureMod.CONTENT.itemCladding.newStack(material, 1);
+        };
     }
 
     @Override
@@ -278,9 +313,7 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
         if (!claddingItem && ItemShape.getShapeFromStack(stack) != EnumShape.CLADDING_SHEET) {
             return super.useItemOn(stack, state, level, pos, player, hand, hit);
         }
-        var entity = BlockEntityShape.getAt(level, pos);
-        if (entity == null || this instanceof BlockWindow || !this.acceptsCladding()
-                || entity.getSecondaryMaterialState().isPresent()) {
+        if (!this.acceptsCladding()) {
             return super.useItemOn(stack, state, level, pos, player, hand, hit);
         }
         var material = claddingItem ? ArchitectureMod.CONTENT.itemCladding.blockStateFromStack(stack)
@@ -288,11 +321,40 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
         if (material.isAir() || material.getBlock() instanceof BlockArchitecture) {
             return InteractionResult.PASS;
         }
+        var source = claddingItem ? SecondaryMaterialSource.CLADDING : SecondaryMaterialSource.SHEET;
+        return this.applySecondaryMaterial(stack, state, level, pos, player, material, source);
+    }
+
+    protected InteractionResult applySecondaryMaterial(ItemStack stack, BlockState state, Level level,
+                                                        BlockPos pos, Player player, BlockState material,
+                                                        SecondaryMaterialSource source) {
+        var entity = BlockEntityShape.getAt(level, pos);
+        if (entity == null) {
+            return InteractionResult.PASS;
+        }
+        var previous = entity.getSecondaryMaterialState();
+        var updated = this.stateWithSecondaryMaterial(state);
+        if (state == updated && previous.filter(material::equals).isPresent()) {
+            return InteractionResult.SUCCESS;
+        }
+        if (state != updated && !level.isUnobstructed(updated, pos, CollisionContext.placementContext(player))) {
+            return InteractionResult.FAIL;
+        }
         if (!level.isClientSide()) {
-            entity.setSecondaryMaterialState(material);
+            if (state != updated && !level.setBlock(pos, updated, Block.UPDATE_ALL)) {
+                return InteractionResult.FAIL;
+            }
+            if (!player.isCreative()) {
+                previous.ifPresent(old -> Block.popResource(level, pos, this.secondaryStack(entity, old)));
+            }
+            entity.setSecondaryMaterialState(material, source);
             stack.consume(1, player);
         }
         return InteractionResult.SUCCESS;
+    }
+
+    protected BlockState stateWithSecondaryMaterial(BlockState state) {
+        return state;
     }
 
     public InteractionResult removeCladding(Level level, BlockPos pos, Player player) {
@@ -302,15 +364,15 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
             return InteractionResult.PASS;
         }
         if (!level.isClientSide()) {
-            entity.setSecondaryMaterialState(null);
             if (!player.isCreative()) {
-                Block.popResource(level, pos, this.secondaryStack(material));
+                Block.popResource(level, pos, this.secondaryStack(entity, material));
             }
+            entity.setSecondaryMaterialState(null, SecondaryMaterialSource.PANE);
         }
         return InteractionResult.SUCCESS;
     }
 
-    private boolean acceptsCladding() {
+    protected boolean acceptsCladding() {
         var mesh = this.shape.getMesh();
         return mesh != null && mesh.getFaceStream().flatMap(face -> face.getPolygons().stream())
                 .anyMatch(polygon -> polygon.getPolygonData().textureIndex() > 0);

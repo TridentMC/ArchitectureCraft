@@ -1,28 +1,47 @@
 package com.tridevmc.architecture.common.block.entity;
 
 import com.tridevmc.architecture.common.ArchitectureMod;
+import com.tridevmc.architecture.common.block.BlockSmartCornice;
+import com.tridevmc.architecture.common.block.BlockSmartTrim;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.model.data.ModelData;
+import net.neoforged.neoforge.model.data.ModelProperty;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 
 public class BlockEntityShape extends BlockEntityArchitecture {
 
-    private BlockState baseMaterialState, secondaryMaterialState;
+    public static final ModelProperty<SurfaceMaterials> SURFACE_MATERIALS = new ModelProperty<>();
+
+    private volatile BlockState baseMaterialState;
+    private BlockState secondaryMaterialState;
+    private SecondaryMaterialSource secondaryMaterialSource = SecondaryMaterialSource.PANE;
     private int disabledConnections;
 
     public BlockEntityShape(BlockPos pos, BlockState state) {
         super(ArchitectureMod.CONTENT.blockEntityTypeShape, pos, state);
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        var block = this.getBlockState().getBlock();
+        if (this.level instanceof ServerLevel server
+                && (block instanceof BlockSmartCornice || block instanceof BlockSmartTrim trim && trim.isBalustrade())) {
+            server.scheduleTick(this.worldPosition, block, 1);
+        }
     }
 
     /**
@@ -63,11 +82,29 @@ public class BlockEntityShape extends BlockEntityArchitecture {
     }
 
     @Override
+    public ModelData getModelData() {
+        if (this.baseMaterialState == null) {
+            return ModelData.EMPTY;
+        }
+        var materials = new SurfaceMaterials(this.getEffectiveBaseMaterialState(),
+                this.getEffectiveSecondaryMaterialState());
+        return ModelData.builder().with(SURFACE_MATERIALS, materials).build();
+    }
+
+    @Override
     protected void saveAdditional(ValueOutput tag) {
         super.saveAdditional(tag);
 
-        tag.putInt("BaseMaterialState", Block.getId(this.getBaseMaterialState().orElse(Blocks.OAK_PLANKS.defaultBlockState())));
+        if (this.baseMaterialState != null) {
+            tag.putInt("BaseMaterialState", Block.getId(this.baseMaterialState));
+        }
         tag.putInt("SecondaryMaterialState", this.getSecondaryMaterialState().map(Block::getId).orElse(-1));
+        if (this.secondaryMaterialSource != SecondaryMaterialSource.PANE) {
+            tag.putBoolean("Cladding", true);
+        }
+        if (this.secondaryMaterialSource == SecondaryMaterialSource.SHEET) {
+            tag.putBoolean("CladdingSheet", true);
+        }
         if (this.disabledConnections != 0) {
             tag.putInt("DisabledConnections", this.disabledConnections);
         }
@@ -77,10 +114,16 @@ public class BlockEntityShape extends BlockEntityArchitecture {
     public void loadAdditional(ValueInput tag) {
         super.loadAdditional(tag);
 
-        this.baseMaterialState = Block.stateById(tag.getIntOr("BaseMaterialState", 0));
+        tag.getInt("BaseMaterialState").ifPresent(id -> this.baseMaterialState = Block.stateById(id));
         this.disabledConnections = tag.getIntOr("DisabledConnections", 0);
         this.secondaryMaterialState = Optional.of(tag.getIntOr("SecondaryMaterialState", -1))
                 .filter(id -> id != -1).map(Block::stateById).filter(state -> !state.isAir()).orElse(null);
+        this.secondaryMaterialSource = SecondaryMaterialSource.PANE;
+        if (this.secondaryMaterialState != null && tag.getBooleanOr("Cladding", false)) {
+            this.secondaryMaterialSource = tag.getBooleanOr("CladdingSheet", false)
+                    ? SecondaryMaterialSource.SHEET : SecondaryMaterialSource.CLADDING;
+        }
+        this.requestModelDataUpdate();
         if (this.level != null) {
             this.level.getChunkSource().getLightEngine().checkBlock(this.worldPosition);
         }
@@ -106,6 +149,7 @@ public class BlockEntityShape extends BlockEntityArchitecture {
      */
     public BlockEntityShape setBaseMaterialState(BlockState baseMaterialState) {
         this.baseMaterialState = baseMaterialState;
+        this.requestModelDataUpdate();
         this.setChanged();
         if (this.level != null) {
             this.level.getChunkSource().getLightEngine().checkBlock(this.worldPosition);
@@ -127,15 +171,22 @@ public class BlockEntityShape extends BlockEntityArchitecture {
      * Sets the secondary material state of this shape.
      *
      * @param secondaryMaterialState The secondary material state to set.
+     * @param source The item used to apply the material.
      * @return This BlockEntityShape instance.
      */
-    public BlockEntityShape setSecondaryMaterialState(BlockState secondaryMaterialState) {
+    public BlockEntityShape setSecondaryMaterialState(@Nullable BlockState secondaryMaterialState, SecondaryMaterialSource source) {
         this.secondaryMaterialState = secondaryMaterialState;
+        this.secondaryMaterialSource = secondaryMaterialState == null ? SecondaryMaterialSource.PANE : source;
+        this.requestModelDataUpdate();
         this.setChanged();
         if (this.level != null) {
             this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
         }
         return this;
+    }
+
+    public SecondaryMaterialSource getSecondaryMaterialSource() {
+        return this.secondaryMaterialSource;
     }
 
     /**
@@ -176,6 +227,20 @@ public class BlockEntityShape extends BlockEntityArchitecture {
         this.setChanged();
         if (this.level != null) {
             this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
+        }
+    }
+
+    public enum SecondaryMaterialSource {
+        PANE, CLADDING, SHEET
+    }
+
+    public record SurfaceMaterials(BlockState base, BlockState secondary) {
+        public boolean canOcclude() {
+            return base.canOcclude() && secondary.canOcclude();
+        }
+
+        public boolean isUniform() {
+            return base == secondary;
         }
     }
 }

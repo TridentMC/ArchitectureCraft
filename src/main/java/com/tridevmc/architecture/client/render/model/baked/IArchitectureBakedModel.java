@@ -1,11 +1,13 @@
 package com.tridevmc.architecture.client.render.model.baked;
 
+import com.tridevmc.architecture.client.render.ShapeSectionRenderer;
+import com.tridevmc.architecture.common.block.ShapeFaceCulling;
+import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
 import com.tridevmc.architecture.common.block.state.BlockStateArchitecture;
+import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
-import net.minecraft.client.resources.model.SimpleModelWrapper;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
-import net.minecraft.client.resources.model.geometry.QuadCollection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
@@ -42,19 +44,27 @@ public interface IArchitectureBakedModel extends DynamicBlockStateModel {
     @Override
     default void collectParts(BlockAndTintGetter level, BlockPos pos, BlockState state,
                               RandomSource random, List<BlockStateModelPart> parts) {
+        if (state instanceof BlockStateShape && ShapeSectionRenderer.handles(level, pos)) {
+            return;
+        }
+        parts.add(this.getPart(level, pos, state));
+    }
+
+    default BlockStateModelPart getPart(BlockAndTintGetter level, BlockPos pos, BlockState state) {
         var architectureState = state instanceof BlockStateArchitecture stateArchitecture ? stateArchitecture : null;
         var quads = this.getQuads(level, pos, architectureState);
         var material = this.particleMaterial(level, pos, state);
-        var geometry = new QuadCollection.Builder();
-        for (var direction : Direction.values()) {
-            for (var quad : quads.quadsFor(direction)) {
-                geometry.addCulledFace(direction, quad);
+        int hiddenFaces = 0;
+        if (state instanceof BlockStateShape shapeState && quads.generalQuads().size() != quads.allQuads().size()) {
+            var materials = level.getModelData(pos).get(BlockEntityShape.SURFACE_MATERIALS);
+            for (var direction : Direction.values()) {
+                if (!quads.quadsFor(direction).isEmpty()
+                        && ShapeFaceCulling.hidesShapeFace(level, pos, shapeState, materials, direction)) {
+                    hiddenFaces |= 1 << direction.get3DDataValue();
+                }
             }
         }
-        for (var quad : quads.generalQuads()) {
-            geometry.addUnculledFace(quad);
-        }
-        parts.add(new SimpleModelWrapper(geometry.build(), true, material));
+        return new BakedShapePart(quads, material, hiddenFaces);
     }
 
     @Override

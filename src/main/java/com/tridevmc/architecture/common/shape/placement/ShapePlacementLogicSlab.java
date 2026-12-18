@@ -31,21 +31,36 @@ public class ShapePlacementLogicSlab implements IShapePlacementLogic<BlockArchit
             @NotNull BlockPos placementPos,
             @NotNull Player placer,
             @NotNull BlockHitResult hitResult) {
-        // If the player isn't crouching then we're just doing normal slab placement
-        if (!placer.isSecondaryUseActive()) {
-            var faceClicked = hitResult.getDirection();
-            return switch (faceClicked) {
-                case DOWN, UP ->
-                        ShapeOrientation.forProperties(ShapeOrientationPropertyFacing.of(faceClicked.getOpposite()));
-                default -> ShapeOrientation.forProperties(ShapeOrientationPropertyFacing.of(
-                        hitResult.getLocation().y - placementPos.getY() > 0.5 ? Direction.UP : Direction.DOWN
-                ));
-            };
-        } else {
-            // If the player is crouching then we're allowing the player to place slabs on walls
-            var faceClicked = hitResult.getDirection();
-            return ShapeOrientation.forProperties(ShapeOrientationPropertyFacing.of(faceClicked.getOpposite()));
+        var secondaryUse = placer.isSecondaryUseActive();
+        var bias = secondaryUse ? SlabSupportSurface.find(level, hitResult, placer) : null;
+        var facing = bias != null ? bias.facing(hitResult)
+                : secondaryUse ? getCrouchedFacing(hitResult) : getRegularFacing(placementPos, hitResult);
+        return ShapeOrientation.forProperties(ShapeOrientationPropertyFacing.of(facing));
+    }
+
+    public static Direction getRegularFacing(BlockPos placementPos, BlockHitResult hit) {
+        var clickedFace = hit.getDirection();
+        if (clickedFace.getAxis().isVertical()) {
+            return clickedFace.getOpposite();
         }
+        return hit.getLocation().y - placementPos.getY() > 0.5 ? Direction.UP : Direction.DOWN;
+    }
+
+    public static Direction getFaceSectionLook(Direction face) {
+        return face.getAxis().isVertical() ? Direction.NORTH : face.getOpposite();
+    }
+
+    private static Direction getCrouchedFacing(BlockHitResult hit) {
+        var face = hit.getDirection();
+        var look = getFaceSectionLook(face);
+        var top = face.getAxis().isVertical() ? look : Direction.UP;
+        return switch (EnumBlockFaceSection.fromHitResult(look, hit)) {
+            case TOP -> top;
+            case BOTTOM -> top.getOpposite();
+            case LEFT -> look.getCounterClockWise();
+            case RIGHT -> look.getClockWise();
+            case MIDDLE -> face.getOpposite();
+        };
     }
 
     @Override

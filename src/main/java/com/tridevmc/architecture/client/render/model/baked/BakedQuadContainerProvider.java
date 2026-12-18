@@ -31,7 +31,7 @@ public class BakedQuadContainerProvider<D> implements IBakedQuadContainerProvide
         for (int i = 0; i < this.quads.size(); i++) {
             var q = this.quads.get(i);
             q.pipe(baker, transform, metadataResolver);
-            builder.addQuad(baker.bakeQuad(), false); // TODO: We need our own BakedQuad implementation that references a cull face...
+            builder.addQuad(baker.bakeQuad(), q.shouldCull());
         }
         return builder.build();
     }
@@ -43,7 +43,7 @@ public class BakedQuadContainerProvider<D> implements IBakedQuadContainerProvide
         for (int i = 0; i < this.quads.size(); i++) {
             var q = this.quads.get(i);
             q.pipe(baker, transform, level, pos, state, metadataResolver);
-            builder.addQuad(baker.bakeQuad(), false); // TODO: We need our own BakedQuad implementation that references a cull face...
+            builder.addQuad(baker.bakeQuad(), q.shouldCull());
         }
         return builder.build();
     }
@@ -55,7 +55,7 @@ public class BakedQuadContainerProvider<D> implements IBakedQuadContainerProvide
         for (int i = 0; i < this.quads.size(); i++) {
             var q = this.quads.get(i);
             q.pipe(baker, transform, stack, metadataResolver);
-            builder.addQuad(baker.bakeQuad(), false); // TODO: We need our own BakedQuad implementation that references a cull face...
+            builder.addQuad(baker.bakeQuad(), q.shouldCull());
         }
         return builder.build();
     }
