@@ -783,10 +783,10 @@
                     "cull_face": 5,
                     "texture": 1,
                     "vertices": [
-                        2,
                         3,
                         1,
-                        0
+                        0,
+                        2
                     ]
                 }
             ]

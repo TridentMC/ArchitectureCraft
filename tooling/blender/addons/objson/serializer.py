@@ -87,10 +87,15 @@ def create_objson_from_object(scene_object: bpy.types.Object) -> OBJSON:
                         [vertex_0, vertex_1, vertex_2],
                     ))
             for quad in face.quads:
-                vertex_0_data = face.vertices[quad.v0]
-                vertex_1_data = face.vertices[quad.v1]
-                vertex_2_data = face.vertices[quad.v2]
-                vertex_3_data = face.vertices[quad.v3]
+                vertex_data = [
+                    face.vertices[quad.v0],
+                    face.vertices[quad.v1],
+                    face.vertices[quad.v2],
+                    face.vertices[quad.v3],
+                ]
+                direction = get_direction_from_normal(face.normal)
+                order = canonical_full_face_order([data.pos for data in vertex_data], direction)
+                vertex_0_data, vertex_1_data, vertex_2_data, vertex_3_data = [vertex_data[i] for i in order]
                 vertex_0 = vertices[face_index].index(vertex_0_data)
                 vertex_1 = vertices[face_index].index(vertex_1_data)
                 vertex_2 = vertices[face_index].index(vertex_2_data)
@@ -159,6 +164,52 @@ def get_int_direction_from_normal(normal: Vec3) -> IntDirection:
         return IntDirection.WEST
     else:
         return IntDirection.DOWN  # Default to down
+
+
+# Vanilla's FaceInfo corner order for each direction. Each entry encodes the four corners of a full
+# block face as (first_axis_high << 1) | second_axis_high, where the in-plane axes are (X, Z) for Y
+# faces, (X, Y) for Z faces, and (Y, Z) for X faces.
+FULL_FACE_CORNERS = {
+    Direction.DOWN: [0b01, 0b00, 0b10, 0b11],
+    Direction.UP: [0b00, 0b01, 0b11, 0b10],
+    Direction.NORTH: [0b11, 0b10, 0b00, 0b01],
+    Direction.SOUTH: [0b01, 0b00, 0b10, 0b11],
+    Direction.WEST: [0b10, 0b00, 0b01, 0b11],
+    Direction.EAST: [0b11, 0b01, 0b00, 0b10],
+}
+
+
+def canonical_full_face_order(vertices: List[Vec3],
+                              direction: Direction) -> List[int]:
+    # Full block faces are emitted in vanilla's corner order because smooth
+    # lighting maps per-vertex ambient occlusion and light values by vertex index.
+    if len(vertices) != 4 or direction not in FULL_FACE_CORNERS:
+        return [0, 1, 2, 3]
+    if direction == Direction.UP or direction == Direction.DOWN:
+        axis, first, second = 1, 0, 2
+    elif direction == Direction.NORTH or direction == Direction.SOUTH:
+        axis, first, second = 2, 0, 1
+    else:
+        axis, first, second = 0, 1, 2
+    eps = 1.0e-4
+    if any(abs(v[axis] - vertices[0][axis]) > eps for v in vertices[1:]):
+        return [0, 1, 2, 3]
+    first_coords = [v[first] for v in vertices]
+    second_coords = [v[second] for v in vertices]
+    if (min(first_coords) > -0.5 + eps or min(second_coords) > -0.5 + eps
+            or max(first_coords) < 0.5 - eps or max(second_coords) < 0.5 - eps):
+        return [0, 1, 2, 3]
+    order = []
+    for target in FULL_FACE_CORNERS[direction]:
+        matches = [
+            i for i in range(4)
+            if (((1 if first_coords[i] > 0 else 0) << 1)
+                | (1 if second_coords[i] > 0 else 0)) == target
+        ]
+        if len(matches) != 1:
+            return [0, 1, 2, 3]
+        order.append(matches[0])
+    return order
 
 
 def calculate_cull_face(vertices: List[Vec3],

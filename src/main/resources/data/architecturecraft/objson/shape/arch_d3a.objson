@@ -995,10 +995,10 @@
                     "cull_face": 0,
                     "texture": 1,
                     "vertices": [
-                        3,
                         1,
                         0,
-                        2
+                        2,
+                        3
                     ]
                 },
                 {

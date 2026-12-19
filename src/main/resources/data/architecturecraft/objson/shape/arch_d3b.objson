@@ -1096,10 +1096,10 @@
                     "cull_face": 5,
                     "texture": 1,
                     "vertices": [
-                        2,
                         3,
                         1,
-                        0
+                        0,
+                        2
                     ]
                 },
                 {
@@ -1129,10 +1129,10 @@
                     "cull_face": 0,
                     "texture": 1,
                     "vertices": [
-                        3,
                         1,
                         0,
-                        2
+                        2,
+                        3
                     ]
                 },
                 {

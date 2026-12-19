@@ -107,12 +107,18 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                 var material = metadataResolver.getMaterial(level, pos, state, stack, polygonData);
                 var texture = material.sprite();
                 var tintIndex = metadataResolver.getTintIndex(level, pos, state, stack, polygonData);
+                var vertexCount = polygon.getVertexCount();
                 baker.setSprite(material);
                 baker.setTintIndex(tintIndex);
                 baker.setDirection(polygonData.face().toDirection());
                 baker.setShadeOverride(shadeOverride(polygonData, polygon));
                 baker.setAmbientOcclusion(true);
-                for (int vertexIndex : vertexOrder(polygon, polygonData.face().toDirection())) {
+                var startIndex = 0;
+                if (polygon.getVertexCount() == 3) {
+                    startIndex = -1;
+                }
+                for (int i = startIndex; i < vertexCount; i++) {
+                    var vertexIndex = Math.max(0, i);
                     var v = polygon.getVertex(vertexIndex);
                     baker.addVertex((float) v.getX(), (float) v.getY(), (float) v.getZ())
                             .setColor(-1)
@@ -124,101 +130,6 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                 builder.addQuad(baker.bakeQuad(), isCulled);
             }
         }
-    }
-
-    private static final int[] TRIANGLE_VERTEX_ORDER = {0, 0, 1, 2};
-    private static final int[] QUAD_VERTEX_ORDER = {0, 1, 2, 3};
-
-    // Vanilla's FaceInfo corner order for each direction, indexed by Direction.get3DDataValue().
-    // Each entry encodes the four corners of a full block face as (firstAxisHigh << 1) | secondAxisHigh,
-    // where the in-plane axes are (X, Z) for Y faces, (X, Y) for Z faces, and (Y, Z) for X faces.
-    private static final int[][] FULL_FACE_CORNERS = {
-            {0b01, 0b00, 0b10, 0b11}, // DOWN
-            {0b00, 0b01, 0b11, 0b10}, // UP
-            {0b11, 0b10, 0b00, 0b01}, // NORTH
-            {0b01, 0b00, 0b10, 0b11}, // SOUTH
-            {0b10, 0b00, 0b01, 0b11}, // WEST
-            {0b11, 0b01, 0b00, 0b10}  // EAST
-    };
-
-    /**
-     * Returns the polygon vertex indices to emit as baked quad vertices. Triangles become degenerate
-     * quads by repeating the first vertex. Full block faces are emitted in vanilla's corner order,
-     * because smooth lighting maps per-vertex ambient occlusion and light values by vertex index.
-     */
-    private static int[] vertexOrder(IPolygon<?> polygon, Direction face) {
-        if (polygon.getVertexCount() == 3) {
-            return TRIANGLE_VERTEX_ORDER;
-        }
-        if (polygon.getVertexCount() == 4) {
-            var order = canonicalFullFaceOrder(polygon, face);
-            if (order != null) {
-                return order;
-            }
-        }
-        return QUAD_VERTEX_ORDER;
-    }
-
-    private static int[] canonicalFullFaceOrder(IPolygon<?> polygon, Direction face) {
-        float[] axis = new float[4];
-        float[] first = new float[4];
-        float[] second = new float[4];
-        for (int i = 0; i < 4; i++) {
-            var v = polygon.getVertex(i);
-            float x = (float) v.getX();
-            float y = (float) v.getY();
-            float z = (float) v.getZ();
-            switch (face.getAxis()) {
-                case X -> {
-                    axis[i] = x;
-                    first[i] = y;
-                    second[i] = z;
-                }
-                case Y -> {
-                    axis[i] = y;
-                    first[i] = x;
-                    second[i] = z;
-                }
-                case Z -> {
-                    axis[i] = z;
-                    first[i] = x;
-                    second[i] = y;
-                }
-            }
-        }
-        for (int i = 1; i < 4; i++) {
-            if (Math.abs(axis[i] - axis[0]) > BLOCK_SPACE_EPSILON) {
-                return null;
-            }
-        }
-        float minFirst = Math.min(Math.min(first[0], first[1]), Math.min(first[2], first[3]));
-        float maxFirst = Math.max(Math.max(first[0], first[1]), Math.max(first[2], first[3]));
-        float minSecond = Math.min(Math.min(second[0], second[1]), Math.min(second[2], second[3]));
-        float maxSecond = Math.max(Math.max(second[0], second[1]), Math.max(second[2], second[3]));
-        if (minFirst > BLOCK_SPACE_EPSILON || minSecond > BLOCK_SPACE_EPSILON
-                || maxFirst < 1F - BLOCK_SPACE_EPSILON || maxSecond < 1F - BLOCK_SPACE_EPSILON) {
-            return null;
-        }
-        var corners = FULL_FACE_CORNERS[face.get3DDataValue()];
-        var order = new int[4];
-        for (int slot = 0; slot < 4; slot++) {
-            int target = corners[slot];
-            int match = -1;
-            for (int i = 0; i < 4; i++) {
-                int bits = ((first[i] > 0.5F ? 1 : 0) << 1) | (second[i] > 0.5F ? 1 : 0);
-                if (bits == target) {
-                    if (match != -1) {
-                        return null;
-                    }
-                    match = i;
-                }
-            }
-            if (match == -1) {
-                return null;
-            }
-            order[slot] = match;
-        }
-        return order;
     }
 
     private static Direction shadeOverride(IPolygonData<?> polygonData, IPolygon<?> polygon) {
