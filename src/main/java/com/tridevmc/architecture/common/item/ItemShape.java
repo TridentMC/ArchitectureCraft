@@ -133,6 +133,7 @@ public class ItemShape extends ItemBlockArchitecture {
         var material = stack.get(ArchitectureMod.CONTENT.componentMaterial);
         if (material == null || !material.hasBase())
             return super.getName(stack);
-        return Component.literal(this.shape.getName() + ": " + Utils.displayNameOnlyOfBlock(material.safeBase().getBlock()));
+        return Component.translatable(this.shape.getLocalizationKey())
+                .append(Component.literal(": " + Utils.displayNameOnlyOfBlock(material.safeBase().getBlock())));
     }
 }
