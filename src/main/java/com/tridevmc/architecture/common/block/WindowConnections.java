@@ -3,12 +3,15 @@ package com.tridevmc.architecture.common.block;
 import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.common.shape.EnumShape;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertyFacing;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertySpin;
 import com.google.common.collect.ImmutableList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 final class WindowConnections {
@@ -116,7 +119,14 @@ final class WindowConnections {
         }
         var normal = planeAt(state, side);
         if (normal != null) {
-            return normal == planeAt(other, side.getOpposite()) ? other : null;
+            if (normal != planeAt(other, side.getOpposite())) {
+                return null;
+            }
+            // Turned and unturned mullions run their posts along different axes; joining them leaves open frame ends.
+            if (isMullion(state) && isMullion(other) && spine(state) != spine(other)) {
+                return null;
+            }
+            return other;
         }
         if (!cornerSpine(state, side) || !cornerSpine(other, side.getOpposite())) {
             return null;
@@ -157,11 +167,12 @@ final class WindowConnections {
     }
 
     static @Nullable BlockStateShape cornerForPlacement(BlockGetter level, BlockPos pos, BlockStateShape neighbor,
-                                                        Direction face) {
+                                                        Direction face, BlockStateShape target, boolean alternate) {
         if (cornerSpine(neighbor, face)) {
             return neighbor;
         }
-        if (planeAt(neighbor, face) == null) {
+        var plane = planeAt(neighbor, face);
+        if (plane == null) {
             return null;
         }
         var transform = neighbor.getTransform();
@@ -170,11 +181,98 @@ final class WindowConnections {
             along = transform.transformDirection(Direction.EAST);
         }
         for (var end : List.of(along.getOpposite(), along)) {
-            if (level.getBlockState(pos.relative(end)) instanceof BlockStateShape corner && cornerSpine(corner, end)) {
+            if (level.getBlockState(pos.relative(end)) instanceof BlockStateShape corner && cornerSpine(corner, end)
+                    && connects(corner, neighbor, face.getOpposite())) {
                 return corner;
             }
         }
+        if (neighbor.getBlock() instanceof BlockWindow window && window.getShape() == EnumShape.WINDOW_CORNER) {
+            return null;
+        }
+        var spineAxis = thirdAxis(plane, face.getAxis());
+        var neighborUp = transform.transformDirection(Direction.UP);
+        var spineDirection = neighborUp.getAxis() == spineAxis
+                ? neighborUp : Direction.get(Direction.AxisDirection.POSITIVE, spineAxis);
+        var armDir = face.getOpposite();
+        var preferredArm = face.getAxis().isHorizontal() ? face.getClockWise() : null;
+        var candidates = new ArrayList<BlockStateShape>();
+        for (var possible : target.getBlock().getStateDefinition().getPossibleStates()) {
+            if (!(possible instanceof BlockStateShape candidate) || candidate.getValue(BlockWindow.GLAZED)) {
+                continue;
+            }
+            var candidateTransform = candidate.getTransform();
+            if (candidateTransform.transformDirection(Direction.UP) != spineDirection) {
+                continue;
+            }
+            if (!connects(candidate, neighbor, armDir)) {
+                continue;
+            }
+            var otherArm = otherArm(candidate, armDir);
+            if (otherArm == null) {
+                continue;
+            }
+            if (compatibleNeighbor(level, pos, candidate, otherArm) != null) {
+                return candidate;
+            }
+            var facing = ShapeOrientationPropertyFacing.INSTANCE;
+            var spin = ShapeOrientationPropertySpin.INSTANCE;
+            if (candidates.stream().noneMatch(existing ->
+                    existing.getValue(facing) == candidate.getValue(facing) && existing.getValue(spin) == candidate.getValue(spin))) {
+                candidates.add(candidate);
+            }
+        }
+        if (candidates.isEmpty()) {
+            return null;
+        }
+        BlockStateShape fallback = candidates.get(0);
+        if (preferredArm != null) {
+            for (var candidate : candidates) {
+                if (otherArm(candidate, armDir) == preferredArm) {
+                    fallback = candidate;
+                    break;
+                }
+            }
+        }
+        if (!alternate) {
+            return fallback;
+        }
+        for (var candidate : candidates) {
+            if (candidate != fallback) {
+                return candidate;
+            }
+        }
+        return fallback;
+    }
+
+    private static @Nullable Direction otherArm(BlockStateShape corner, Direction armDir) {
+        var transform = corner.getTransform();
+        var west = transform.transformDirection(Direction.WEST);
+        var south = transform.transformDirection(Direction.SOUTH);
+        if (west == armDir) {
+            return south;
+        }
+        if (south == armDir) {
+            return west;
+        }
         return null;
+    }
+
+    private static boolean connects(BlockStateShape state, BlockStateShape neighbor, Direction side) {
+        var plane = planeAt(state, side);
+        return plane != null && plane == planeAt(neighbor, side.getOpposite());
+    }
+
+    private static Direction.Axis thirdAxis(Direction.Axis first, Direction.Axis second) {
+        for (var axis : Direction.Axis.values()) {
+            if (axis != first && axis != second) {
+                return axis;
+            }
+        }
+        return Direction.Axis.Y;
+    }
+
+    private static boolean isMullion(BlockStateShape state) {
+        return state.getBlock() instanceof BlockWindow window && window.getShape() == EnumShape.WINDOW_MULLION;
     }
 
     static boolean cornerSpine(BlockStateShape state, Direction side) {

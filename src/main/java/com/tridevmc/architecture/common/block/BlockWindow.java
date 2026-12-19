@@ -135,27 +135,30 @@ public class BlockWindow extends BlockShape<BlockWindow> implements IShapeConnec
         var pos = context.getClickedPos();
         var face = context.getClickedFace();
         var level = context.getLevel();
-        if (state == null || player == null || player.isSecondaryUseActive() || context.replacingClickedOnBlock()
+        if (state == null || player == null || context.replacingClickedOnBlock()
                 || !(level.getBlockState(pos.relative(face.getOpposite())) instanceof BlockStateShape neighbor)) {
             return state;
         }
-        if (this.getShape() == EnumShape.WINDOW_CORNER) {
-            var corner = WindowConnections.cornerForPlacement(level, pos, neighbor, face);
+        if (this.getShape() == EnumShape.WINDOW_CORNER && state instanceof BlockStateShape cornerState) {
+            var corner = WindowConnections.cornerForPlacement(level, pos, neighbor, face, cornerState, player.isSecondaryUseActive());
             if (corner != null) {
                 return state.setValue(ShapeOrientationPropertyFacing.INSTANCE, corner.getValue(ShapeOrientationPropertyFacing.INSTANCE))
                         .setValue(ShapeOrientationPropertySpin.INSTANCE, corner.getValue(ShapeOrientationPropertySpin.INSTANCE));
             }
-        } else {
-            var plane = WindowConnections.planeAt(neighbor, face);
-            if (plane != null) {
-                state = state.setValue(ShapeOrientationPropertyAxis.INSTANCE, plane);
-                var turn = ShapeOrientationPropertyTurn.INSTANCE;
-                if (state instanceof BlockStateShape pane && state.hasProperty(turn)) {
-                    var unturned = (BlockStateShape) pane.setValue(turn, EnumTurn.UNTURNED);
-                    var height = neighbor.getTransform().transformDirection(Direction.UP).getAxis();
-                    var current = unturned.getTransform().transformDirection(Direction.UP).getAxis();
-                    return unturned.setValue(turn, current == height ? EnumTurn.UNTURNED : EnumTurn.TURNED);
-                }
+            return state;
+        }
+        if (player.isSecondaryUseActive()) {
+            return state;
+        }
+        var plane = WindowConnections.planeAt(neighbor, face);
+        if (plane != null) {
+            state = state.setValue(ShapeOrientationPropertyAxis.INSTANCE, plane);
+            var turn = ShapeOrientationPropertyTurn.INSTANCE;
+            if (state instanceof BlockStateShape pane && state.hasProperty(turn)) {
+                var unturned = (BlockStateShape) pane.setValue(turn, EnumTurn.UNTURNED);
+                var height = neighbor.getTransform().transformDirection(Direction.UP).getAxis();
+                var current = unturned.getTransform().transformDirection(Direction.UP).getAxis();
+                return unturned.setValue(turn, current == height ? EnumTurn.UNTURNED : EnumTurn.TURNED);
             }
         }
         return state;
@@ -239,11 +242,6 @@ public class BlockWindow extends BlockShape<BlockWindow> implements IShapeConnec
         }
         return this.applySecondaryMaterial(stack, state, level, pos, player, item.getBlock().defaultBlockState(),
                 SecondaryMaterialSource.PANE);
-    }
-
-    @Override
-    protected boolean acceptsCladding() {
-        return true;
     }
 
     @Override
