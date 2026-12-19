@@ -1,6 +1,7 @@
 package com.tridevmc.architecture.common.block.entity;
 
 import com.tridevmc.architecture.common.ArchitectureMod;
+import com.tridevmc.architecture.common.block.BlockArchitecture;
 import com.tridevmc.architecture.common.block.BlockSmartCornice;
 import com.tridevmc.architecture.common.block.BlockSmartTrim;
 import net.minecraft.core.BlockPos;
@@ -9,9 +10,12 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -219,6 +223,24 @@ public class BlockEntityShape extends BlockEntityArchitecture {
      */
     public BlockState getMaterialStateForIndex(int i) {
         return i == 0 ? this.getEffectiveBaseMaterialState() : this.getEffectiveSecondaryMaterialState();
+    }
+
+    /**
+     * Gets the sound type of this shape's effective base material, or null if the material
+     * cannot provide a sound type on its own.
+     *
+     * @param level  The level the shape is in.
+     * @param pos    The position of the shape.
+     * @param entity The entity interacting with the shape, if any.
+     * @return The sound type of the base material, or null if unavailable.
+     */
+    @Nullable
+    public SoundType getEffectiveSoundType(LevelReader level, BlockPos pos, @Nullable Entity entity) {
+        var material = this.getEffectiveBaseMaterialState();
+        if (material.getBlock() instanceof BlockArchitecture) {
+            return null;
+        }
+        return material.getSoundType(level, pos, entity);
     }
 
     public boolean isConnectionDisabled(Direction side) {

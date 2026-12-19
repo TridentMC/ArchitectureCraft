@@ -29,6 +29,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -37,6 +38,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -76,7 +78,7 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
     }
 
     protected static Properties propertiesFor(EnumShape shape) {
-        return BlockBehaviour.Properties.of().setId(
+        return BlockBehaviour.Properties.of().sound(SoundType.WOOD).setId(
                 ResourceKey.create(Registries.BLOCK,
                         Identifier.fromNamespaceAndPath(ArchitectureContent.REGISTRY_PREFIX,
                                 "shape_" + shape.getName())
@@ -300,6 +302,13 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
     public int getLightEmission(BlockState state, BlockGetter level, BlockPos pos) {
         var entity = BlockEntityShape.getAt(level, pos);
         return entity == null ? 0 : entity.getEffectiveBaseMaterialState().getLightEmission();
+    }
+
+    @Override
+    public SoundType getSoundType(BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
+        var blockEntity = BlockEntityShape.getAt(level, pos);
+        var soundType = blockEntity == null ? null : blockEntity.getEffectiveSoundType(level, pos, entity);
+        return soundType == null ? super.getSoundType(state, level, pos, entity) : soundType;
     }
 
     @Override

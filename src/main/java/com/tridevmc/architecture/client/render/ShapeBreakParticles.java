@@ -1,11 +1,18 @@
 package com.tridevmc.architecture.client.render;
 
+import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.TerrainParticle;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.client.extensions.common.IClientBlockExtensions;
@@ -59,5 +66,38 @@ public enum ShapeBreakParticles implements IClientBlockExtensions {
 
     private static int sampleCount(double size) {
         return Mth.clamp(Mth.ceil(size / 0.25), 2, 4);
+    }
+
+    @Override
+    public boolean playHitSound(BlockState state, Level level, BlockPos pos, Direction face, SoundManager soundManager) {
+        var soundType = materialSoundType(level, pos);
+        if (soundType == null) {
+            return false;
+        }
+        soundManager.play(new SimpleSoundInstance(
+                soundType.getHitSound(),
+                SoundSource.BLOCKS,
+                (soundType.getVolume() + 1.0F) / 8.0F,
+                soundType.getPitch() * 0.5F,
+                SoundInstance.createUnseededRandom(),
+                pos
+        ));
+        return true;
+    }
+
+    @Override
+    public boolean playBreakSound(BlockState state, Level level, BlockPos pos) {
+        var soundType = materialSoundType(level, pos);
+        if (soundType == null) {
+            return false;
+        }
+        level.playLocalSound(pos, soundType.getBreakSound(), SoundSource.BLOCKS,
+                (soundType.getVolume() + 1.0F) / 2.0F, soundType.getPitch() * 0.8F, false);
+        return true;
+    }
+
+    private static SoundType materialSoundType(Level level, BlockPos pos) {
+        var blockEntity = BlockEntityShape.getAt(level, pos);
+        return blockEntity == null ? null : blockEntity.getEffectiveSoundType(level, pos, null);
     }
 }
