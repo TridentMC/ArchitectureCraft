@@ -29,8 +29,11 @@ import java.util.Map;
  * <p>
  * All shape meshes are submitted with the flat lighting path so that every renderer interpolates the same
  * per-vertex lighting result. This class performs the smooth lighting pass using the NeoForge block model lighter
- * and folds smoothlight/AO shading into the quad colors. When smooth lighting is disabled in the client options the
- * colors are reduced to a single flat directional shade per quad so the flat lighting option behaves normally.
+ * and folds the final smooth lighting result into the quad colors relative to the renderer's flat reference
+ * lightmap. The quad's light emission is raised just enough that the reference lightmap is never darker than the
+ * brightest folded vertex, so bright corners do not clip while the renderer's lightmap still tracks the world
+ * lighting. When smooth lighting is disabled in the client options the colors are reduced to a single flat
+ * directional shade per quad so the flat lighting option behaves normally.
  */
 public final class ShapeDynamicLighting {
     private static final ThreadLocal<ThreadState> STATE = ThreadLocal.withInitial(ThreadState::new);
@@ -40,6 +43,7 @@ public final class ShapeDynamicLighting {
         final QuadInstance instance = new QuadInstance();
         final float[] color = new float[3];
         final float[] refColor = new float[3];
+        final float[] desired = new float[12];
         final float[] normal = new float[3];
         final int[] colors = new int[4];
         final LightmapFactors factors = new LightmapFactors();
@@ -51,7 +55,8 @@ public final class ShapeDynamicLighting {
     public static IBakedQuadContainer recolor(IBakedQuadContainer base, BlockGetter level, @Nullable BlockPos pos,
                                              @Nullable BlockState state) {
         var allQuads = base.allQuads();
-        if (allQuads.isEmpty() || pos == null || state == null || !(level instanceof BlockAndTintGetter tintLevel)) {
+        if (allQuads.isEmpty() || pos == null || state == null || level == BlockAndTintGetter.EMPTY
+                || !(level instanceof BlockAndTintGetter tintLevel)) {
             return base;
         }
         var mc = Minecraft.getInstance();
@@ -110,23 +115,53 @@ public final class ShapeDynamicLighting {
                                           BlockPos pos, BlockState state, boolean smoothLighting,
                                           ThreadState threadState, @Nullable LightmapFactors factors) {
         int[] colors = threadState.colors;
+        int emission = quad.materialInfo().lightEmission();
         if (smoothLighting) {
             var lighter = threadState.lighter;
             var instance = threadState.instance;
             lighter.prepareQuadAmbientOcclusion(level, state, pos, quad, instance);
-            int reference = referenceLightCoords(lighter, level, pos, state, quad, cullDir);
-            int refBlock = LightCoordsUtil.smoothBlock(reference);
-            int refSky = LightCoordsUtil.smoothSky(reference);
-            factors.lightmapColor(refBlock, refSky, threadState.refColor);
+            float[] desired = threadState.desired;
+            float maxR = 0.0F;
+            float maxG = 0.0F;
+            float maxB = 0.0F;
             for (int v = 0; v < BakedQuad.VERTEX_COUNT; v++) {
                 int argb = instance.getColor(v);
                 float shade = ((argb >> 16) & 0xFF) / 255.0F;
                 int packed = instance.getLightCoords(v);
                 factors.lightmapColor(LightCoordsUtil.smoothBlock(packed), LightCoordsUtil.smoothSky(packed),
                         threadState.color);
-                int r = scale(shade * safeRatio(threadState.color[0], threadState.refColor[0]));
-                int g = scale(shade * safeRatio(threadState.color[1], threadState.refColor[1]));
-                int b = scale(shade * safeRatio(threadState.color[2], threadState.refColor[2]));
+                float r = shade * threadState.color[0];
+                float g = shade * threadState.color[1];
+                float b = shade * threadState.color[2];
+                desired[v * 3] = r;
+                desired[v * 3 + 1] = g;
+                desired[v * 3 + 2] = b;
+                maxR = Math.max(maxR, r);
+                maxG = Math.max(maxG, g);
+                maxB = Math.max(maxB, b);
+            }
+            // The renderers multiply the folded vertex colors by a constant flat reference lightmap sampled at
+            // this quad's reference position. Raise the emission floor just enough that the reference lightmap
+            // color covers the brightest folded vertex; otherwise the ratio would clip at 255 and darken it.
+            int reference = referenceLightCoords(lighter, level, pos, state, quad, cullDir);
+            int flatBlock = LightCoordsUtil.block(reference);
+            int flatSky = LightCoordsUtil.sky(reference);
+            factors.lightmapColor(flatBlock * 16, flatSky * 16, threadState.refColor);
+            emission = 0;
+            if (!covers(threadState.refColor, maxR, maxG, maxB)) {
+                for (int e = 1; e <= 15; e++) {
+                    factors.lightmapColor(Math.max(flatBlock, e) * 16, Math.max(flatSky, e) * 16,
+                            threadState.refColor);
+                    emission = e;
+                    if (covers(threadState.refColor, maxR, maxG, maxB)) {
+                        break;
+                    }
+                }
+            }
+            for (int v = 0; v < BakedQuad.VERTEX_COUNT; v++) {
+                int r = scale(safeRatio(desired[v * 3], threadState.refColor[0]));
+                int g = scale(safeRatio(desired[v * 3 + 1], threadState.refColor[1]));
+                int b = scale(safeRatio(desired[v * 3 + 2], threadState.refColor[2]));
                 colors[v] = 0xFF000000 | (r << 16) | (g << 8) | b;
             }
         } else {
@@ -148,7 +183,7 @@ public final class ShapeDynamicLighting {
                 info.itemGlintSpecialRenderType(),
                 info.tintIndex(),
                 Direction.UP,
-                info.lightEmission(),
+                emission,
                 false
         );
         return new BakedQuad(
@@ -156,6 +191,10 @@ public final class ShapeDynamicLighting {
                 quad.packedUV(0), quad.packedUV(1), quad.packedUV(2), quad.packedUV(3),
                 quad.direction(), recoloredInfo, quad.bakedNormals(), BakedColors.of(colors[0], colors[1], colors[2], colors[3])
         );
+    }
+
+    private static boolean covers(float[] reference, float r, float g, float b) {
+        return reference[0] >= r && reference[1] >= g && reference[2] >= b;
     }
 
     private static int referenceLightCoords(EnhancedBlockModelLighter lighter, BlockAndTintGetter level, BlockPos pos,
@@ -190,6 +229,10 @@ public final class ShapeDynamicLighting {
         }
         BlockPos lightPos = offsetDir == null ? pos : pos.relative(offsetDir);
         return lighter.getLightCoords(state, level, lightPos);
+    }
+
+    private static float safeRatio(float value, float reference) {
+        return value / Math.max(reference, 1.0E-4F);
     }
 
     private static void geometricNormal(BakedQuad quad, float[] out) {
@@ -254,10 +297,6 @@ public final class ShapeDynamicLighting {
             shade += nz * nz * lighting.byFace(nz > 0.0F ? Direction.SOUTH : Direction.NORTH);
         }
         return Mth.clamp(shade, 0.0F, 1.0F);
-    }
-
-    private static float safeRatio(float value, float reference) {
-        return value / Math.max(reference, 1.0E-4F);
     }
 
     private static int scale(float value) {
