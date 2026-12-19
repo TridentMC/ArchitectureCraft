@@ -49,10 +49,9 @@ public record OBJSON(OBJSONData data, IMesh<String, PolygonData> mesh, IVoxelize
 
     private static Vertex vertex(OBJSONData.FaceData face, OBJSONData.VertexData vertex) {
         var n = vertex.normal();
-        var f = face.normal();
-        // Some exports smooth across sharp edges, including the corners of slabs.
-        if (n == null || n[0] * f[0] + n[1] * f[1] + n[2] * f[2] < Math.cos(Math.PI / 8)) {
-            n = f;
+        // Model normals are authoritative; only fall back to the face normal when a corner has no usable normal.
+        if (n == null || n[0] * n[0] + n[1] * n[1] + n[2] * n[2] < 1.0E-12) {
+            n = face.normal();
         }
         return new Vertex(vertex.pos(), n, vertex.uv());
     }
