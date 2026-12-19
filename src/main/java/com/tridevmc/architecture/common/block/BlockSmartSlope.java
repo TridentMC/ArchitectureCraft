@@ -32,12 +32,14 @@ public class BlockSmartSlope extends BlockShape<BlockSmartSlope> implements ISha
     private static final EnumProperty<Profile> PROFILE = EnumProperty.create("profile", Profile.class);
     private static final IMatrix4Immutable TURN = IMatrix4Immutable.ofRotationXYZ(0.5, 0.5, 0.5, 0, 90, 0);
 
-    private final SlopeFamily family;
-
     public BlockSmartSlope(EnumShape shape) {
         super(shape);
-        this.family = SlopeFamily.ofShape(shape)
-                .orElseThrow(() -> new IllegalArgumentException("Not a slope shape: " + shape));
+    }
+
+    private SlopeFamily family() {
+        // Resolved lazily because the superclass constructor builds block states before subclass fields initialize.
+        return SlopeFamily.ofShape(this.getShape())
+                .orElseThrow(() -> new IllegalArgumentException("Not a slope shape: " + this.getShape()));
     }
 
     @Override
@@ -83,7 +85,7 @@ public class BlockSmartSlope extends BlockShape<BlockSmartSlope> implements ISha
     }
 
     private EnumShape geometry(Profile profile) {
-        return this.family.geometry(profile);
+        return this.family().geometry(profile);
     }
 
     @Override
@@ -97,25 +99,25 @@ public class BlockSmartSlope extends BlockShape<BlockSmartSlope> implements ISha
     public ShapeOrientation orientationForPlacement(Level level, BlockPos pos, ShapeOrientation fallback,
                                                     BlockHitResult hit, Player player) {
         return !player.isSecondaryUseActive() && this.hasCorners()
-                ? SmartSlopeConnections.orientationForPlacement(this.family, level, pos, fallback)
+                ? SmartSlopeConnections.orientationForPlacement(this.family(), level, pos, fallback)
                 : fallback;
     }
 
     @Override
     public boolean canMountOn(BlockShape<?> support) {
-        return this.family.supportsMount(support.getShape());
+        return this.family().supportsMount(support.getShape());
     }
 
     @Override
     public List<IShapeConnections.Link> connections(LevelReader level, BlockPos pos, BlockStateShape state) {
         return this.hasCorners()
-                ? SmartSlopeConnections.connections(this.family, level, pos, state)
+                ? SmartSlopeConnections.connections(this.family(), level, pos, state)
                 : List.of();
     }
 
     public BlockState resolve(BlockGetter level, BlockPos pos, BlockStateShape state) {
         return this.hasCorners()
-                ? state.setValue(PROFILE, SmartSlopeConnections.profile(this.family, level, pos, state))
+                ? state.setValue(PROFILE, SmartSlopeConnections.profile(this.family(), level, pos, state))
                 : state;
     }
 
