@@ -8,6 +8,7 @@ import com.tridevmc.architecture.core.model.mesh.CullFace;
 import com.tridevmc.architecture.core.model.mesh.IFace;
 import com.tridevmc.architecture.core.model.mesh.IMesh;
 import com.tridevmc.architecture.core.model.mesh.IPart;
+import com.tridevmc.architecture.core.model.mesh.IPolygon;
 import com.tridevmc.architecture.core.model.mesh.IPolygonData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,10 +30,10 @@ import java.util.function.Predicate;
  */
 public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implements IMultipartBakedQuadContainerProvider<I, D> {
 
+    private static final double BLOCK_SPACE_EPSILON = 1.0E-4;
     private final IMesh<I, D> mesh;
     private final Map<ITrans3Immutable, IMesh<I, D>> cache;
     private final Map<I, Map<ITrans3Immutable, IPart<I, D>>> partCache = Maps.newConcurrentMap();
-    private final Map<I, CullFace> partCullFaces = Maps.newConcurrentMap();
     private static final Predicate<Direction> ALL_FACES = direction -> true;
 
     public BakedQuadContainerProviderMesh(IMesh<I, D> mesh) {
@@ -68,10 +69,7 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
         var baker = new QuadBakingVertexConsumer();
         var frame = transform.asImmutable();
         for (var partId : parts) {
-            var side = this.partCullFaces.computeIfAbsent(partId, this::partCullFace);
-            if (side == CullFace.NONE || isVisible.test(frame.transformDirection(side.toDirection()))) {
-                this.bake(this.faces(partId, frame), level, pos, state, null, metadataResolver, isVisible, baker, builder);
-            }
+            this.bake(this.faces(partId, frame), level, pos, state, null, metadataResolver, isVisible, baker, builder);
         }
         return builder.build();
     }
@@ -95,28 +93,14 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                 .computeIfAbsent(frame, t -> frame.equals(ITrans3Immutable.IDENTITY) ? part : part.transform(t, true)).getFaces();
     }
 
-    private CullFace partCullFace(I partId) {
-        var side = CullFace.NONE;
-        for (var face : this.mesh.getPart(partId).getFaces()) {
-            for (var polygon : face.getPolygons()) {
-                var data = polygon.getPolygonData();
-                var direction = CullFace.fromDirection(data.face().toDirection());
-                if (data.cullFace() == CullFace.NONE || (side != CullFace.NONE && side != direction)) {
-                    return CullFace.NONE;
-                }
-                side = direction;
-            }
-        }
-        return side;
-    }
-
     private void bake(List<IFace<D>> faces, @Nullable BlockGetter level, @Nullable BlockPos pos,
                       @Nullable BlockState state, @Nullable ItemStack stack, IQuadMetadataResolver<D> metadataResolver,
                       Predicate<Direction> isVisible, QuadBakingVertexConsumer baker, BakedQuadContainer.Builder builder) {
         for (var face : faces) {
             for (var polygon : face.getPolygons()) {
                 var polygonData = polygon.getPolygonData();
-                var isCulled = polygonData.cullFace() != CullFace.NONE;
+                // Faces past the block space cannot be culled against this block's neighbours.
+                var isCulled = polygonData.cullFace() != CullFace.NONE && withinBlockSpace(polygon);
                 if (isCulled && !isVisible.test(polygonData.face().toDirection())) {
                     continue;
                 }
@@ -146,6 +130,18 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                 builder.addQuad(baker.bakeQuad(), isCulled);
             }
         }
+    }
+
+    private static boolean withinBlockSpace(IPolygon<?> polygon) {
+        for (int i = 0; i < polygon.getVertexCount(); i++) {
+            var vertex = polygon.getVertex(i);
+            if (vertex.getX() < -BLOCK_SPACE_EPSILON || vertex.getX() > 1 + BLOCK_SPACE_EPSILON
+                    || vertex.getY() < -BLOCK_SPACE_EPSILON || vertex.getY() > 1 + BLOCK_SPACE_EPSILON
+                    || vertex.getZ() < -BLOCK_SPACE_EPSILON || vertex.getZ() > 1 + BLOCK_SPACE_EPSILON) {
+                return false;
+            }
+        }
+        return true;
     }
 
 }
