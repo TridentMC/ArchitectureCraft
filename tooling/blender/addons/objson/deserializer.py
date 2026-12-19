@@ -207,7 +207,7 @@ def deserialize_objson_v3(objson: dict) -> ModelData:
         faces = []
         # Merge the triangles and quads into faces
         indices = set(triangles_by_face.keys()).union(set(quads_by_face.keys()))
-        for face_index in indices:
+        for face_index in sorted(indices):
             triangles = triangles_by_face.get(face_index, [])
             quads = quads_by_face.get(face_index, [])
             face = shared_faces[face_index]

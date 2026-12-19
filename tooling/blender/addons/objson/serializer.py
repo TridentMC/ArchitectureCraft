@@ -4,7 +4,6 @@ from pathlib import Path
 from objson.objson_types import *
 from objson.common_types import *
 import bpy
-import bmesh
 
 
 class EnhancedJSONEncoder(json.JSONEncoder):
@@ -249,63 +248,72 @@ def calculate_cull_face(vertices: List[Vec3],
     return CullFace.NONE
 
 
+def get_corner_normals(mesh: bpy.types.Mesh):
+    # Use the corner normals Blender computes from smooth shading, sharp edges and custom
+    # split normals. Vertex normals (BMVert.normal) ignore sharp edges and custom normals.
+    if hasattr(mesh, "corner_normals"):
+        return [tuple(corner.vector) for corner in mesh.corner_normals]
+    mesh.calc_normals_split()
+    return [tuple(loop.normal) for loop in mesh.loops]
+
+
 def get_model_data(scene_object: bpy.types.Object) -> ModelData:
     # Iterate over each child of the object, and create a part for each one.
     parts = []
     for child in scene_object.children:
         part_name = child.name[len(scene_object.name) + 1:]
 
-        # Load the mesh data from the child object into a bmesh.
+        # Load the mesh data from the child object.
         mesh = child.to_mesh()
-        bm = bmesh.new()
-        bm.from_mesh(mesh)
+        try:
+            uv_layer = mesh.uv_layers.active
+            corner_normals = get_corner_normals(mesh)
 
-        # Get the UV layer.
-        uv_layer = bm.loops.layers.uv.active
+            # Create the faces for the part.
+            faces = []
+            for polygon in mesh.polygons:
+                loop_indices = list(polygon.loop_indices)
 
-        # Create the faces for the part.
-        faces = []
-        for f in bm.faces:
-            # Determine the UVs for the vertices
-            uvs = []
-            for l in f.loops:
-                uvs.append(l[uv_layer].uv)
+                # Create the vertices
+                vertices = []
+                for loop_index in loop_indices:
+                    loop = mesh.loops[loop_index]
+                    vertex = mesh.vertices[loop.vertex_index]
 
-            # Create the vertices
-            vertices = []
-            for i, v in enumerate(f.verts):
-                # Round the vertex position to the nearest 1/2048th of a block
-                pos = [
-                    round(v.co.x * 2048) / 2048,
-                    round(v.co.y * 2048) / 2048,
-                    round(v.co.z * 2048) / 2048,
-                ]
-                # Round the UVs to the nearest 1/2048th of a block
-                uv = [
-                    round(uvs[i].x * 2048) / 2048,
-                    round(uvs[i].y * 2048) / 2048
-                ]
-                vertices.append(
-                    Vertex(Vec3(*pos),
-                           Vec3(*[v.normal.x, v.normal.y, v.normal.z]),
-                           UV(*uv)))
+                    # Round the vertex position to the nearest 1/2048th of a block
+                    pos = [
+                        round(vertex.co.x * 2048) / 2048,
+                        round(vertex.co.y * 2048) / 2048,
+                        round(vertex.co.z * 2048) / 2048,
+                    ]
+                    # Round the UVs to the nearest 1/2048th of a block
+                    uv = uv_layer.data[loop_index].uv if uv_layer else (0.0, 0.0)
+                    uv = [
+                        round(uv[0] * 2048) / 2048,
+                        round(uv[1] * 2048) / 2048
+                    ]
+                    normal = corner_normals[loop_index]
+                    vertices.append(
+                        Vertex(Vec3(*pos), Vec3(*normal), UV(*uv)))
 
-            texture = 0 if f.material_index == 0 else 1
+                texture = 0 if polygon.material_index == 0 else 1
 
-            # Create the triangles for the face.
-            triangles = []
-            quads = []
-            if len(f.verts) == 3:
-                triangles.append(Triangle(0, 1, 2, texture))
-            elif len(f.verts) == 4:
-                quads.append(Quad(0, 1, 2, 3, texture))
-            else:
-                raise Exception(
-                    f'Face on object {scene_object.name} has {len(f.verts)} vertices, but only 3 or 4 are supported.'
-                )
+                # Create the triangles for the face.
+                triangles = []
+                quads = []
+                if len(vertices) == 3:
+                    triangles.append(Triangle(0, 1, 2, texture))
+                elif len(vertices) == 4:
+                    quads.append(Quad(0, 1, 2, 3, texture))
+                else:
+                    raise Exception(
+                        f'Face on object {scene_object.name} has {len(vertices)} vertices, but only 3 or 4 are supported.'
+                    )
 
-            # Create the face.
-            faces.append(Face(vertices, triangles, quads, Vec3(*f.normal)))
+                # Create the face.
+                faces.append(Face(vertices, triangles, quads, Vec3(*polygon.normal)))
+        finally:
+            child.to_mesh_clear()
 
         flat_vertices = [vertex for face in faces for vertex in face.vertices]
 

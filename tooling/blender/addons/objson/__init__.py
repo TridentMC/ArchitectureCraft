@@ -60,9 +60,6 @@ class ImportOBJSON(bpy.types.Operator, ImportHelper):
         row = layout.row()
         row.label(text="OBJSON Import Options")
 
-        row = layout.row()
-        row.prop(self, "use_setting")
-
     def execute(self, context):
         models = []
         # Iterate over each selected file, create a Path object and pass it to the import function
@@ -70,8 +67,13 @@ class ImportOBJSON(bpy.types.Operator, ImportHelper):
             path = Path(self.directory) / file.name
             models.append(deserializer.deserialize_objson(path))
 
-        # Load the texture materials from the directory containing the .objson file
+        # Load the texture materials from the directory containing the .objson file, or the
+        # nearest parent directory that has them (shape models live in a shape/ subdirectory).
         texture_dir = Path(self.directory)
+        for candidate in (texture_dir, *texture_dir.parents):
+            if (candidate / "texture_0.png").exists() and (candidate / "texture_1.png").exists():
+                texture_dir = candidate
+                break
         mat_0 = self.create_texture_material("texture_0", texture_dir / "texture_0.png")
         mat_1 = self.create_texture_material("texture_1", texture_dir / "texture_1.png")
 
@@ -95,7 +97,7 @@ class ImportOBJSON(bpy.types.Operator, ImportHelper):
         mat_output = mat.node_tree.nodes.new("ShaderNodeOutputMaterial")
         mat_emission = mat.node_tree.nodes.new("ShaderNodeEmission")
         mat_texture = mat.node_tree.nodes.new("ShaderNodeTexImage")
-        mat_texture.image = bpy.data.images.load(texture_path)
+        mat_texture.image = bpy.data.images.load(str(texture_path))
         mat_texture.interpolation = "Closest"
         mat_texture.extension = "REPEAT"
         mat_texture.image.colorspace_settings.name = "sRGB"
@@ -115,76 +117,78 @@ class ImportOBJSON(bpy.types.Operator, ImportHelper):
         for part in model.parts:
             part_name = f"{model.name}.{part.name}"
 
-            faces = part.faces
-            vertices = []
-            triangles = []
-            quads = []
-            for face in faces:
-                for triangle in [t for t in face.triangles]:
-                    triangles.append(
-                        common_types.Triangle(
-                            triangle.v0 + len(vertices),
-                            triangle.v1 + len(vertices),
-                            triangle.v2 + len(vertices),
-                            triangle.texture,
+            positions = []
+            position_indices = {}
+            faces = []
+
+            for face in part.faces:
+                face_normal = (face.normal.x, face.normal.y, face.normal.z)
+                polygons = [
+                    (*triangle[:3], triangle.texture)
+                    for triangle in face.triangles
+                ] + [
+                    (*quad[:4], quad.texture)
+                    for quad in face.quads
+                ]
+                for polygon in polygons:
+                    *vertex_indices, texture = polygon
+                    face_positions = []
+                    face_uvs = []
+                    face_normals = []
+                    for vertex_index in vertex_indices:
+                        vertex = face.vertices[vertex_index]
+                        # Round positions to the nearest 1/2048th of a block so coincident
+                        # corners from different OBJSON faces weld into shared vertices.
+                        rounded_pos = (
+                            round(vertex.pos.x * 2048),
+                            round(vertex.pos.y * 2048),
+                            round(vertex.pos.z * 2048),
                         )
-                    )
-                for quad in [q for q in face.quads]:
-                    quads.append(
-                        common_types.Quad(
-                            quad.v0 + len(vertices),
-                            quad.v1 + len(vertices),
-                            quad.v2 + len(vertices),
-                            quad.v3 + len(vertices),
-                            quad.texture,
-                        )
-                    )
-                for vertex in face.vertices:
-                    vertices.append(vertex)
+                        if rounded_pos not in position_indices:
+                            position_indices[rounded_pos] = len(positions)
+                            positions.append(tuple(value / 2048 for value in rounded_pos))
+                        face_positions.append(position_indices[rounded_pos])
+                        face_uvs.append((vertex.uv.u, vertex.uv.v))
+                        normal = (vertex.normal.x, vertex.normal.y, vertex.normal.z)
+                        if normal[0] == 0 and normal[1] == 0 and normal[2] == 0:
+                            normal = face_normal
+                        face_normals.append(normal)
+                    faces.append((face_positions, face_uvs, face_normals, texture))
 
-            # Create the mesh using the vertices and triangles
-            mesh = bpy.data.meshes.new(part_name)
-            mesh.from_pydata(
-                [
-                    common_types.Vec3(
-                        round(v.pos.x * 2048) / 2048,
-                        round(v.pos.y * 2048) / 2048,
-                        round(v.pos.z * 2048) / 2048,
-                    )
-                    for v in vertices
-                ],
-                [],
-                [*[t[:3] for t in triangles], *[q[:4] for q in quads]],
-            )
-
-            # Apply corrections to the mesh
-            corrections = mesh.validate(verbose=True, clean_customdata=True)
-
-            # Create the bmesh and apply the UVs and materials
+            # Build the mesh through bmesh so per-corner UVs and normals survive welding.
             bm = bmesh.new()
-            bm.from_mesh(mesh)
-            uv_layer = bm.loops.layers.uv.new()
-            for face in bm.faces:
-                for loop in face.loops:
-                    loop[uv_layer].uv = vertices[loop.vert.index].uv
-
-            for face in bm.faces:
-                # Some faces might only have a single triangle or quad, so we need to account for that by falling back on quads if no triangles exist
-                texture_for_index = 0
+            bm_verts = [bm.verts.new(pos) for pos in positions]
+            uv_layer = bm.loops.layers.uv.new("UVMap")
+            normal_layer = bm.loops.layers.float_vector.new("objson_normal")
+            for face_positions, face_uvs, face_normals, texture in faces:
+                if len(set(face_positions)) != len(face_positions):
+                    continue
                 try:
-                    texture_for_index = triangles[face.index].texture
-                except IndexError:
-                    try:
-                        texture_for_index = quads[face.index - len(triangles)].texture
-                    except IndexError:
-                        print(f"Face {face.index} has no triangles or quads, using texture 0")
-                if texture_for_index == 0:
-                    face.material_index = 0
-                else:
-                    face.material_index = 1
+                    bm_face = bm.faces.new([bm_verts[i] for i in face_positions])
+                except ValueError:
+                    # Duplicate face, skip it the same way mesh validation did.
+                    continue
+                bm_face.smooth = True
+                bm_face.material_index = 0 if texture == 0 else 1
+                for loop, uv, normal in zip(bm_face.loops, face_uvs, face_normals):
+                    loop[uv_layer].uv = uv
+                    loop[normal_layer] = normal
 
+            bm.normal_update()
+            mesh = bpy.data.meshes.new(part_name)
             bm.to_mesh(mesh)
             bm.free()
+
+            # Apply the authored corner normals as custom split normals.
+            normal_attribute = mesh.attributes.get("objson_normal")
+            if normal_attribute is not None:
+                mesh.normals_split_custom_set(
+                    [tuple(data.vector) for data in normal_attribute.data]
+                )
+                mesh.attributes.remove(normal_attribute)
+            if hasattr(mesh, "use_auto_smooth"):
+                mesh.use_auto_smooth = True
+            mesh.update()
 
             # Create the object and link it to the scene
             part_obj = bpy.data.objects.new(part_name, mesh)
