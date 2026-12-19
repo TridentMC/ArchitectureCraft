@@ -239,6 +239,17 @@ public class BlockEntityShape extends BlockEntityArchitecture {
     }
 
     public record SurfaceMaterials(BlockState base, BlockState secondary) {
+        public static final SurfaceMaterials DEFAULT = new SurfaceMaterials(
+                Blocks.OAK_PLANKS.defaultBlockState(), Blocks.OAK_PLANKS.defaultBlockState());
+
+        public BlockState safeBase() {
+            return this.base == null || this.base.isAir() ? Blocks.OAK_PLANKS.defaultBlockState() : this.base;
+        }
+
+        public BlockState safeSecondary() {
+            return this.secondary == null || this.secondary.isAir() ? this.safeBase() : this.secondary;
+        }
+
         public boolean canOcclude() {
             return base.canOcclude() && secondary.canOcclude();
         }

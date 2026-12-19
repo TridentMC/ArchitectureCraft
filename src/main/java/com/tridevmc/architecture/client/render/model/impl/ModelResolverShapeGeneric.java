@@ -13,6 +13,7 @@ import com.tridevmc.architecture.common.block.BlockShape;
 import com.tridevmc.architecture.common.block.BlockWindow;
 import com.tridevmc.architecture.common.block.ShapeFaceCulling;
 import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
+import com.tridevmc.architecture.common.block.entity.BlockEntityShape.SurfaceMaterials;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.common.item.ItemShape;
 import com.tridevmc.architecture.common.shape.EnumShape;
@@ -20,6 +21,7 @@ import com.tridevmc.architecture.common.shape.ShapeMeshes;
 import com.tridevmc.architecture.core.math.ITrans3;
 import com.tridevmc.architecture.core.model.mesh.PolygonData;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.BlockPos;
@@ -106,12 +108,14 @@ public class ModelResolverShapeGeneric implements IModelResolver<PolygonData> {
                 materials = entity.getModelData().get(BlockEntityShape.SURFACE_MATERIALS);
             }
         }
-        if (materials == null) {
+        // The breaking overlay submits parts with the empty getter and origin pos, where no block entity is reachable.
+        if (materials == null && level != BlockAndTintGetter.EMPTY) {
             return NO_QUADS;
         }
         if (resolver == METADATA_RESOLVER) {
-            var base = materials.base();
-            var secondary = materials.secondary();
+            var surfaces = materials == null ? SurfaceMaterials.DEFAULT : materials;
+            var base = surfaces.safeBase();
+            var secondary = surfaces.safeSecondary();
             var material = getMaterialForState(base);
             resolver = new ShapeMaterials(material, base == secondary ? material : getMaterialForState(secondary));
         }
