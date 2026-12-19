@@ -43,10 +43,45 @@ public final class ShapeDynamicLighting {
         final QuadInstance instance = new QuadInstance();
         final float[] color = new float[3];
         final float[] refColor = new float[3];
-        final float[] desired = new float[12];
         final float[] normal = new float[3];
         final int[] colors = new int[4];
         final LightmapFactors factors = new LightmapFactors();
+
+        float[] desiredRGB = new float[12];
+        byte[] flatBlocks = new byte[1];
+        byte[] flatSkies = new byte[1];
+        int[] normalPacked = new int[4];
+        int[] posNext = new int[4];
+        long[] posKeys = new long[0];
+        int[] posHeads = new int[0];
+        int[] clusterVerts = new int[4];
+        int[] clusterParent = new int[4];
+
+        void ensureSmoothCapacity(int quads) {
+            int vertices = quads * 4;
+            if (this.desiredRGB.length < vertices * 3) {
+                this.desiredRGB = new float[vertices * 3];
+            }
+            if (this.flatBlocks.length < quads) {
+                this.flatBlocks = new byte[quads];
+                this.flatSkies = new byte[quads];
+            }
+            if (this.normalPacked.length < vertices) {
+                this.normalPacked = new int[vertices];
+                this.posNext = new int[vertices];
+                this.clusterVerts = new int[vertices];
+                this.clusterParent = new int[vertices];
+            }
+            int needed = 1;
+            int target = Math.max(8, vertices * 2);
+            while (needed < target) {
+                needed <<= 1;
+            }
+            if (this.posKeys.length < needed) {
+                this.posKeys = new long[needed];
+                this.posHeads = new int[needed];
+            }
+        }
     }
 
     private ShapeDynamicLighting() {
@@ -66,114 +101,168 @@ public final class ShapeDynamicLighting {
         if (smoothLighting) {
             threadState.factors.capture(mc);
             factors = threadState.factors;
-            threadState.lighter.reset();
         }
+        var cullDirs = new IdentityHashMap<BakedQuad, Direction>(allQuads.size());
+        collectCullDirs(cullDirs, base.generalQuads(), null);
+        collectCullDirs(cullDirs, base.northQuads(), Direction.NORTH);
+        collectCullDirs(cullDirs, base.southQuads(), Direction.SOUTH);
+        collectCullDirs(cullDirs, base.eastQuads(), Direction.EAST);
+        collectCullDirs(cullDirs, base.westQuads(), Direction.WEST);
+        collectCullDirs(cullDirs, base.upQuads(), Direction.UP);
+        collectCullDirs(cullDirs, base.downQuads(), Direction.DOWN);
         var replacements = new IdentityHashMap<BakedQuad, BakedQuad>(allQuads.size());
-        var general = remap(base.generalQuads(), null, tintLevel, pos, state, smoothLighting, threadState,
-                factors, replacements);
-        var north = remap(base.northQuads(), Direction.NORTH, tintLevel, pos, state, smoothLighting, threadState,
-                factors, replacements);
-        var south = remap(base.southQuads(), Direction.SOUTH, tintLevel, pos, state, smoothLighting, threadState,
-                factors, replacements);
-        var east = remap(base.eastQuads(), Direction.EAST, tintLevel, pos, state, smoothLighting, threadState,
-                factors, replacements);
-        var west = remap(base.westQuads(), Direction.WEST, tintLevel, pos, state, smoothLighting, threadState,
-                factors, replacements);
-        var up = remap(base.upQuads(), Direction.UP, tintLevel, pos, state, smoothLighting, threadState,
-                factors, replacements);
-        var down = remap(base.downQuads(), Direction.DOWN, tintLevel, pos, state, smoothLighting, threadState,
-                factors, replacements);
+        if (smoothLighting) {
+            recolorSmooth(allQuads, cullDirs, tintLevel, pos, state, threadState, factors, replacements);
+        } else {
+            for (var quad : allQuads) {
+                if (!replacements.containsKey(quad)) {
+                    replacements.put(quad, recolorFlat(quad, tintLevel, threadState));
+                }
+            }
+        }
+        var general = mapQuads(base.generalQuads(), replacements);
+        var north = mapQuads(base.northQuads(), replacements);
+        var south = mapQuads(base.southQuads(), replacements);
+        var east = mapQuads(base.eastQuads(), replacements);
+        var west = mapQuads(base.westQuads(), replacements);
+        var up = mapQuads(base.upQuads(), replacements);
+        var down = mapQuads(base.downQuads(), replacements);
         var all = new ArrayList<BakedQuad>(allQuads.size());
         for (var quad : allQuads) {
-            var replaced = replacements.get(quad);
-            all.add(replaced != null ? replaced : quad);
+            all.add(replacements.getOrDefault(quad, quad));
         }
         return new BakedQuadContainer(ImmutableList.copyOf(all), general, north, south, east, west, up, down);
     }
 
-    private static ImmutableList<BakedQuad> remap(ImmutableList<BakedQuad> quads, @Nullable Direction cullDir,
-                                                   BlockAndTintGetter level, BlockPos pos, BlockState state,
-                                                   boolean smoothLighting, ThreadState threadState,
-                                                   @Nullable LightmapFactors factors,
-                                                   Map<BakedQuad, BakedQuad> replacements) {
+    private static void collectCullDirs(Map<BakedQuad, Direction> cullDirs, ImmutableList<BakedQuad> quads,
+                                         @Nullable Direction cullDir) {
+        for (var quad : quads) {
+            if (!cullDirs.containsKey(quad)) {
+                cullDirs.put(quad, cullDir);
+            }
+        }
+    }
+
+    private static ImmutableList<BakedQuad> mapQuads(ImmutableList<BakedQuad> quads,
+                                                      Map<BakedQuad, BakedQuad> replacements) {
         if (quads.isEmpty()) {
             return quads;
         }
         var result = new ArrayList<BakedQuad>(quads.size());
         for (var quad : quads) {
-            var replaced = replacements.get(quad);
-            if (replaced == null) {
-                replaced = recolorQuad(quad, cullDir, level, pos, state, smoothLighting, threadState, factors);
-                replacements.put(quad, replaced);
-            }
-            result.add(replaced);
+            result.add(replacements.getOrDefault(quad, quad));
         }
         return ImmutableList.copyOf(result);
     }
 
-    private static BakedQuad recolorQuad(BakedQuad quad, @Nullable Direction cullDir, BlockAndTintGetter level,
-                                          BlockPos pos, BlockState state, boolean smoothLighting,
-                                          ThreadState threadState, @Nullable LightmapFactors factors) {
-        int[] colors = threadState.colors;
-        int emission = quad.materialInfo().lightEmission();
-        if (smoothLighting) {
-            var lighter = threadState.lighter;
-            var instance = threadState.instance;
-            lighter.prepareQuadAmbientOcclusion(level, state, pos, quad, instance);
-            float[] desired = threadState.desired;
-            float maxR = 0.0F;
-            float maxG = 0.0F;
-            float maxB = 0.0F;
+    private static void recolorSmooth(ImmutableList<BakedQuad> allQuads,
+                                      Map<BakedQuad, Direction> cullDirs, BlockAndTintGetter level, BlockPos pos,
+                                      BlockState state, ThreadState ts, LightmapFactors factors,
+                                      Map<BakedQuad, BakedQuad> replacements) {
+        int quads = allQuads.size();
+        ts.ensureSmoothCapacity(quads);
+        float[] desired = ts.desiredRGB;
+        byte[] flatBlocks = ts.flatBlocks;
+        byte[] flatSkies = ts.flatSkies;
+        int[] normals = ts.normalPacked;
+        var lighter = ts.lighter;
+        var instance = ts.instance;
+        lighter.reset();
+        for (int qi = 0; qi < quads; qi++) {
+            var quad = allQuads.get(qi);
+            var lightQuad = lightingQuad(quad);
+            lighter.prepareQuadAmbientOcclusion(level, state, pos, lightQuad, instance);
+            int reference = referenceLightCoords(lighter, level, pos, state, lightQuad, cullDirs.get(quad));
+            flatBlocks[qi] = (byte) LightCoordsUtil.block(reference);
+            flatSkies[qi] = (byte) LightCoordsUtil.sky(reference);
             for (int v = 0; v < BakedQuad.VERTEX_COUNT; v++) {
                 int argb = instance.getColor(v);
                 float shade = ((argb >> 16) & 0xFF) / 255.0F;
                 int packed = instance.getLightCoords(v);
                 factors.lightmapColor(LightCoordsUtil.smoothBlock(packed), LightCoordsUtil.smoothSky(packed),
-                        threadState.color);
-                float r = shade * threadState.color[0];
-                float g = shade * threadState.color[1];
-                float b = shade * threadState.color[2];
-                desired[v * 3] = r;
-                desired[v * 3 + 1] = g;
-                desired[v * 3 + 2] = b;
-                maxR = Math.max(maxR, r);
-                maxG = Math.max(maxG, g);
-                maxB = Math.max(maxB, b);
+                        ts.color);
+                int offset = (qi * 4 + v) * 3;
+                desired[offset] = shade * ts.color[0];
+                desired[offset + 1] = shade * ts.color[1];
+                desired[offset + 2] = shade * ts.color[2];
+                normals[qi * 4 + v] = lightQuad.bakedNormals().normal(v);
             }
-            // The renderers multiply the folded vertex colors by a constant flat reference lightmap sampled at
-            // this quad's reference position. Raise the emission floor just enough that the reference lightmap
-            // color covers the brightest folded vertex; otherwise the ratio would clip at 255 and darken it.
-            int reference = referenceLightCoords(lighter, level, pos, state, quad, cullDir);
-            int flatBlock = LightCoordsUtil.block(reference);
-            int flatSky = LightCoordsUtil.sky(reference);
-            factors.lightmapColor(flatBlock * 16, flatSky * 16, threadState.refColor);
-            emission = 0;
-            if (!covers(threadState.refColor, maxR, maxG, maxB)) {
+        }
+        // Keep vertex lighting continuous where polygons share an authored face or a smooth normal so no
+        // brightness seam is exposed across their shared edge.
+        smoothSharedVertices(allQuads, ts);
+        for (int qi = 0; qi < quads; qi++) {
+            var quad = allQuads.get(qi);
+            int offset = qi * 12;
+            float maxR = 0.0F;
+            float maxG = 0.0F;
+            float maxB = 0.0F;
+            for (int v = 0; v < BakedQuad.VERTEX_COUNT; v++) {
+                int o = offset + v * 3;
+                maxR = Math.max(maxR, desired[o]);
+                maxG = Math.max(maxG, desired[o + 1]);
+                maxB = Math.max(maxB, desired[o + 2]);
+            }
+            int flatBlock = flatBlocks[qi] & 0xFF;
+            int flatSky = flatSkies[qi] & 0xFF;
+            factors.lightmapColor(flatBlock * 16, flatSky * 16, ts.refColor);
+            int emission = 0;
+            if (!covers(ts.refColor, maxR, maxG, maxB)) {
                 for (int e = 1; e <= 15; e++) {
                     factors.lightmapColor(Math.max(flatBlock, e) * 16, Math.max(flatSky, e) * 16,
-                            threadState.refColor);
+                            ts.refColor);
                     emission = e;
-                    if (covers(threadState.refColor, maxR, maxG, maxB)) {
+                    if (covers(ts.refColor, maxR, maxG, maxB)) {
                         break;
                     }
                 }
             }
+            int[] colors = ts.colors;
             for (int v = 0; v < BakedQuad.VERTEX_COUNT; v++) {
-                int r = scale(safeRatio(desired[v * 3], threadState.refColor[0]));
-                int g = scale(safeRatio(desired[v * 3 + 1], threadState.refColor[1]));
-                int b = scale(safeRatio(desired[v * 3 + 2], threadState.refColor[2]));
+                int o = offset + v * 3;
+                int r = scale(safeRatio(desired[o], ts.refColor[0]));
+                int g = scale(safeRatio(desired[o + 1], ts.refColor[1]));
+                int b = scale(safeRatio(desired[o + 2], ts.refColor[2]));
                 colors[v] = 0xFF000000 | (r << 16) | (g << 8) | b;
             }
-        } else {
-            geometricNormal(quad, threadState.normal);
-            float shade = directionalShade(threadState.normal[0], threadState.normal[1], threadState.normal[2],
-                    level.cardinalLighting());
-            int gray = scale(shade);
-            int flat = 0xFF000000 | (gray << 16) | (gray << 8) | gray;
-            for (int v = 0; v < BakedQuad.VERTEX_COUNT; v++) {
-                colors[v] = flat;
-            }
+            replacements.put(quad, buildQuad(quad, emission, colors));
         }
+    }
+
+    private static BakedQuad lightingQuad(BakedQuad quad) {
+        if (!quad.materialInfo().ambientOcclusion()) {
+            return quad;
+        }
+        // Flat-normal models author each polygon's shading face. Lighting sloped polygons with their actual
+        // diagonal normals makes adjacent polygons of the same authored face shade inconsistently and exposes
+        // seams across shared edges, so light them along the authored face direction instead.
+        Direction face = quad.direction();
+        int packed = BakedNormals.pack(face.getStepX(), face.getStepY(), face.getStepZ());
+        var normals = quad.bakedNormals();
+        if (normals.normal(0) == packed && normals.normal(1) == packed
+                && normals.normal(2) == packed && normals.normal(3) == packed) {
+            return quad;
+        }
+        return new BakedQuad(
+                quad.position(0), quad.position(1), quad.position(2), quad.position(3),
+                quad.packedUV(0), quad.packedUV(1), quad.packedUV(2), quad.packedUV(3),
+                quad.direction(), quad.materialInfo(), BakedNormals.of(packed), quad.bakedColors()
+        );
+    }
+
+    private static BakedQuad recolorFlat(BakedQuad quad, BlockAndTintGetter level, ThreadState ts) {
+        geometricNormal(quad, ts.normal);
+        float shade = directionalShade(ts.normal[0], ts.normal[1], ts.normal[2], level.cardinalLighting());
+        int gray = scale(shade);
+        int flat = 0xFF000000 | (gray << 16) | (gray << 8) | gray;
+        int[] colors = ts.colors;
+        for (int v = 0; v < BakedQuad.VERTEX_COUNT; v++) {
+            colors[v] = flat;
+        }
+        return buildQuad(quad, quad.materialInfo().lightEmission(), colors);
+    }
+
+    private static BakedQuad buildQuad(BakedQuad quad, int emission, int[] colors) {
         var info = quad.materialInfo();
         var recoloredInfo = new BakedQuad.MaterialInfo(
                 info.sprite(),
@@ -189,8 +278,134 @@ public final class ShapeDynamicLighting {
         return new BakedQuad(
                 quad.position(0), quad.position(1), quad.position(2), quad.position(3),
                 quad.packedUV(0), quad.packedUV(1), quad.packedUV(2), quad.packedUV(3),
-                quad.direction(), recoloredInfo, quad.bakedNormals(), BakedColors.of(colors[0], colors[1], colors[2], colors[3])
+                quad.direction(), recoloredInfo, quad.bakedNormals(),
+                BakedColors.of(colors[0], colors[1], colors[2], colors[3])
         );
+    }
+
+    private static final long EMPTY_POS_KEY = Long.MIN_VALUE;
+
+    private static long positionKey(Vector3fc position) {
+        long x = Math.round(position.x() * 1024.0F) & 0x1FFFFFL;
+        long y = Math.round(position.y() * 1024.0F) & 0x1FFFFFL;
+        long z = Math.round(position.z() * 1024.0F) & 0x1FFFFFL;
+        return (x << 42) | (y << 21) | z;
+    }
+
+    private static int mixKey(long key) {
+        key ^= key >>> 33;
+        key *= 0xFF51AFD7ED558CCDL;
+        key ^= key >>> 33;
+        return (int) key;
+    }
+
+    private static void smoothSharedVertices(ImmutableList<BakedQuad> allQuads, ThreadState ts) {
+        int vertices = allQuads.size() * 4;
+        long[] keys = ts.posKeys;
+        int[] heads = ts.posHeads;
+        int mask = keys.length - 1;
+        java.util.Arrays.fill(keys, EMPTY_POS_KEY);
+        int[] next = ts.posNext;
+        int[] normals = ts.normalPacked;
+        for (int vi = 0; vi < vertices; vi++) {
+            var quad = allQuads.get(vi >> 2);
+            long key = positionKey(quad.position(vi & 3));
+            int slot = mixKey(key) & mask;
+            while (keys[slot] != EMPTY_POS_KEY && keys[slot] != key) {
+                slot = (slot + 1) & mask;
+            }
+            if (keys[slot] == EMPTY_POS_KEY) {
+                keys[slot] = key;
+                heads[slot] = -1;
+            }
+            next[vi] = heads[slot];
+            heads[slot] = vi;
+        }
+        int[] verts = ts.clusterVerts;
+        int[] parent = ts.clusterParent;
+        float[] desired = ts.desiredRGB;
+        for (int bucket = 0; bucket < keys.length; bucket++) {
+            if (keys[bucket] == EMPTY_POS_KEY) {
+                continue;
+            }
+            int count = 0;
+            for (int vi = heads[bucket]; vi != -1; vi = next[vi]) {
+                verts[count++] = vi;
+            }
+            if (count < 2) {
+                continue;
+            }
+            for (int i = 0; i < count; i++) {
+                parent[i] = i;
+            }
+            for (int i = 0; i < count; i++) {
+                int vi = verts[i];
+                var qa = allQuads.get(vi >> 2);
+                Direction da = qa.direction();
+                int na = normals[vi];
+                for (int j = i + 1; j < count; j++) {
+                    int vj = verts[j];
+                    var qb = allQuads.get(vj >> 2);
+                    boolean share = da == qb.direction();
+                    if (!share) {
+                        int nb = normals[vj];
+                        if (!BakedNormals.isUnspecified(na) && !BakedNormals.isUnspecified(nb)) {
+                            float dot = BakedNormals.unpackX(na) * BakedNormals.unpackX(nb)
+                                    + BakedNormals.unpackY(na) * BakedNormals.unpackY(nb)
+                                    + BakedNormals.unpackZ(na) * BakedNormals.unpackZ(nb);
+                            share = dot > 0.9999F;
+                        }
+                    }
+                    if (share) {
+                        int ri = findRoot(parent, i);
+                        int rj = findRoot(parent, j);
+                        if (ri != rj) {
+                            parent[rj] = ri;
+                        }
+                    }
+                }
+            }
+            for (int i = 0; i < count; i++) {
+                int root = findRoot(parent, i);
+                if (root != i) {
+                    continue;
+                }
+                float sumR = 0.0F;
+                float sumG = 0.0F;
+                float sumB = 0.0F;
+                int members = 0;
+                for (int j = 0; j < count; j++) {
+                    if (findRoot(parent, j) != root) {
+                        continue;
+                    }
+                    int offset = verts[j] * 3;
+                    sumR += desired[offset];
+                    sumG += desired[offset + 1];
+                    sumB += desired[offset + 2];
+                    members++;
+                }
+                float avgR = sumR / members;
+                float avgG = sumG / members;
+                float avgB = sumB / members;
+                for (int j = 0; j < count; j++) {
+                    if (findRoot(parent, j) != root) {
+                        continue;
+                    }
+                    int offset = verts[j] * 3;
+                    desired[offset] = avgR;
+                    desired[offset + 1] = avgG;
+                    desired[offset + 2] = avgB;
+                }
+            }
+        }
+    }
+
+    private static int findRoot(int[] parent, int i) {
+        while (parent[i] != i) {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        return i;
     }
 
     private static boolean covers(float[] reference, float r, float g, float b) {
