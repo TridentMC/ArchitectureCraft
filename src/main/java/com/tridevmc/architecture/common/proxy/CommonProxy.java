@@ -46,6 +46,10 @@ public class CommonProxy {
         NeoForge.EVENT_BUS.register(this);
     }
 
+    public void execute(Runnable task) {
+        task.run();
+    }
+
     public LegacyOBJSON getCachedOBJSON(String name) {
         Identifier loc = this.modelLocation(name);
         LegacyOBJSON model = this.modelCache.get(loc);

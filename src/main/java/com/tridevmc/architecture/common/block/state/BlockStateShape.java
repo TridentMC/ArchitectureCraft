@@ -3,6 +3,7 @@ package com.tridevmc.architecture.common.block.state;
 import com.google.common.base.Suppliers;
 import com.tridevmc.architecture.common.block.BlockShape;
 import com.tridevmc.architecture.common.shape.orientation.ShapeOrientation;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.NotNull;
@@ -17,6 +18,8 @@ public class BlockStateShape extends BlockStateArchitecture {
 
     private final ShapeOrientation cachedOrientation;
     private final Supplier<VoxelShape> cachedCollisionShape;
+    private volatile BlockStateShapeLightView occludingLightView;
+    private volatile BlockStateShapeLightView transparentLightView;
 
     public BlockStateShape(BlockShape<?> block, Property<?>[] propertyKeys, Comparable<?>[] propertyValues) {
         this(block, ShapeOrientation::forState, propertyKeys, propertyValues);
@@ -43,6 +46,24 @@ public class BlockStateShape extends BlockStateArchitecture {
     @NotNull
     public VoxelShape getCollisionShape() {
         return this.cachedCollisionShape.get();
+    }
+
+    public BlockState getLightView(boolean occludes) {
+        BlockStateShapeLightView view = occludes ? this.occludingLightView : this.transparentLightView;
+        if (view == null) {
+            synchronized (this) {
+                view = occludes ? this.occludingLightView : this.transparentLightView;
+                if (view == null) {
+                    view = new BlockStateShapeLightView(this, occludes);
+                    if (occludes) {
+                        this.occludingLightView = view;
+                    } else {
+                        this.transparentLightView = view;
+                    }
+                }
+            }
+        }
+        return view;
     }
 
 }

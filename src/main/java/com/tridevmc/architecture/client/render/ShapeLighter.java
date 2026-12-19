@@ -19,6 +19,7 @@ final class ShapeLighter extends BlockModelLighter {
 
     @Override
     public void reset() {
+        super.reset();
         this.sampled = 0;
     }
 
@@ -70,11 +71,9 @@ final class ShapeLighter extends BlockModelLighter {
             int sample = this.sample(level, state, pos, dx, dy, dz);
             ao += w * this.brightness[sample];
             int packed = this.light[sample];
-            if (packed != 0) {
-                block += w * LightCoordsUtil.smoothBlock(packed);
-                sky += w * LightCoordsUtil.smoothSky(packed);
-                weight += w;
-            }
+            block += w * LightCoordsUtil.smoothBlock(packed);
+            sky += w * LightCoordsUtil.smoothSky(packed);
+            weight += w;
         }
         output.setColor(index, ARGB.gray(Math.min(1F, shade * ao)));
         output.setLightCoords(index, weight == 0 ? this.light[this.sample(level, state, pos, 0, 0, 0)]

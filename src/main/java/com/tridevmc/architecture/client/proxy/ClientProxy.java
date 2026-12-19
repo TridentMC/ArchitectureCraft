@@ -39,6 +39,7 @@ import com.tridevmc.architecture.common.block.container.ContainerSawbench;
 import com.tridevmc.architecture.common.proxy.CommonProxy;
 
 import com.tridevmc.compound.config.CompoundConfig;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -105,6 +106,11 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void registerHandlers() {
         super.registerHandlers();
+    }
+
+    @Override
+    public void execute(Runnable task) {
+        Minecraft.getInstance().execute(task);
     }
 
 }

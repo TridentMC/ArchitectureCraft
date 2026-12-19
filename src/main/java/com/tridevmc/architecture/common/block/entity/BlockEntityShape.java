@@ -2,8 +2,12 @@ package com.tridevmc.architecture.common.block.entity;
 
 import com.tridevmc.architecture.common.ArchitectureMod;
 import com.tridevmc.architecture.common.block.BlockArchitecture;
+import com.tridevmc.architecture.common.block.BlockShape;
 import com.tridevmc.architecture.common.block.BlockSmartCornice;
 import com.tridevmc.architecture.common.block.BlockSmartTrim;
+import com.tridevmc.architecture.common.block.ShapeHeightmaps;
+import com.tridevmc.architecture.common.block.ShapeLightTraits;
+import com.tridevmc.architecture.core.ArchitectureLog;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -33,6 +37,7 @@ public class BlockEntityShape extends BlockEntityArchitecture {
     private BlockState secondaryMaterialState;
     private SecondaryMaterialSource secondaryMaterialSource = SecondaryMaterialSource.PANE;
     private int disabledConnections;
+    private transient boolean materialStateSyncScheduled;
 
     public BlockEntityShape(BlockPos pos, BlockState state) {
         super(ArchitectureMod.CONTENT.blockEntityTypeShape, pos, state);
@@ -41,6 +46,7 @@ public class BlockEntityShape extends BlockEntityArchitecture {
     @Override
     public void onLoad() {
         super.onLoad();
+        this.scheduleMaterialStateSync();
         var block = this.getBlockState().getBlock();
         if (this.level instanceof ServerLevel server
                 && (block instanceof BlockSmartCornice || block instanceof BlockSmartTrim trim && trim.isBalustrade())) {
@@ -132,6 +138,7 @@ public class BlockEntityShape extends BlockEntityArchitecture {
                     ? SecondaryMaterialSource.SHEET : SecondaryMaterialSource.CLADDING;
         }
         this.requestModelDataUpdate();
+        this.scheduleMaterialStateSync();
         if (this.level != null) {
             this.level.getChunkSource().getLightEngine().checkBlock(this.worldPosition);
         }
@@ -158,6 +165,7 @@ public class BlockEntityShape extends BlockEntityArchitecture {
     public BlockEntityShape setBaseMaterialState(BlockState baseMaterialState) {
         this.baseMaterialState = baseMaterialState;
         this.requestModelDataUpdate();
+        this.syncMaterialState();
         this.setChanged();
         if (this.level != null) {
             this.level.getChunkSource().getLightEngine().checkBlock(this.worldPosition);
@@ -186,6 +194,7 @@ public class BlockEntityShape extends BlockEntityArchitecture {
         this.secondaryMaterialState = secondaryMaterialState;
         this.secondaryMaterialSource = secondaryMaterialState == null ? SecondaryMaterialSource.PANE : source;
         this.requestModelDataUpdate();
+        this.syncMaterialState();
         this.setChanged();
         if (this.level != null) {
             this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
@@ -195,6 +204,66 @@ public class BlockEntityShape extends BlockEntityArchitecture {
 
     public SecondaryMaterialSource getSecondaryMaterialSource() {
         return this.secondaryMaterialSource;
+    }
+
+    private void scheduleMaterialStateSync() {
+        if (this.level == null || this.materialStateSyncScheduled) {
+            return;
+        }
+        this.materialStateSyncScheduled = true;
+        Runnable task = () -> {
+            this.materialStateSyncScheduled = false;
+            try {
+                this.syncMaterialState();
+            } catch (Exception e) {
+                ArchitectureLog.error("Failed to sync shape material state at {}", this.worldPosition, e);
+            }
+        };
+        if (this.level instanceof ServerLevel server) {
+            server.getServer().execute(task);
+        } else {
+            ArchitectureMod.PROXY.execute(task);
+        }
+    }
+
+    private void syncMaterialState() {
+        if (this.level == null || this.isRemoved()) {
+            return;
+        }
+        var state = this.getBlockState();
+        if (!(state.getBlock() instanceof BlockShape<?>)) {
+            return;
+        }
+        try {
+            boolean occludes = ShapeLightTraits.materialOccludes(this.getEffectiveBaseMaterialState())
+                    && ShapeLightTraits.materialOccludes(this.getEffectiveSecondaryMaterialState());
+            if (ShapeLightTraits.setOccluder(this.level, this.worldPosition, occludes)) {
+                ShapeLightTraits.refreshLight(this.level, this.worldPosition);
+            }
+        } catch (Exception e) {
+            ArchitectureLog.error("Failed to sync shape light trait at {}", this.worldPosition, e);
+        }
+        try {
+            ShapeHeightmaps.refresh(this.level, this.worldPosition, state);
+        } catch (Exception e) {
+            ArchitectureLog.error("Failed to sync shape heightmap at {}", this.worldPosition, e);
+        }
+    }
+
+    @Override
+    public void setRemoved() {
+        var level = this.level;
+        var pos = this.worldPosition;
+        if (level != null && !this.isRemoved()) {
+            try {
+                if (ShapeLightTraits.removeOccluder(level, pos)) {
+                    ShapeLightTraits.scheduleLightRefresh(level, pos);
+                }
+            } catch (Exception e) {
+                ArchitectureLog.error("Failed to remove shape light trait at {}", pos, e);
+            }
+        }
+        super.setRemoved();
     }
 
     /**
@@ -260,7 +329,7 @@ public class BlockEntityShape extends BlockEntityArchitecture {
         PANE, CLADDING, SHEET
     }
 
-    public record SurfaceMaterials(BlockState base, BlockState secondary) {
+    public record SurfaceMaterials(@Nullable BlockState base, @Nullable BlockState secondary) {
         public static final SurfaceMaterials DEFAULT = new SurfaceMaterials(
                 Blocks.OAK_PLANKS.defaultBlockState(), Blocks.OAK_PLANKS.defaultBlockState());
 
@@ -273,11 +342,11 @@ public class BlockEntityShape extends BlockEntityArchitecture {
         }
 
         public boolean canOcclude() {
-            return base.canOcclude() && secondary.canOcclude();
+            return this.safeBase().canOcclude() && this.safeSecondary().canOcclude();
         }
 
         public boolean isUniform() {
-            return base == secondary;
+            return this.safeBase() == this.safeSecondary();
         }
     }
 }

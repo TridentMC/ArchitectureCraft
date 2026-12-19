@@ -94,7 +94,8 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
     }
 
     public BlockShape(EnumShape shape, Properties properties, Function<BlockStateShape, ShapeOrientation> orientationFunc) {
-        // A shape state is shared by opaque and transparent block-entity materials.
+        // Shape states are shared by opaque and transparent block-entity materials. The raw state is
+        // deliberately non-occluding; material-aware occlusion is resolved by position in the light engine.
         super(properties.noOcclusion().dynamicShape(), false);
         this.shape = shape;
         // We use a custom BlockState implementation, so we have to use reflection to force the state definition to use it.
@@ -110,6 +111,11 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
                 )
         );
         this.registerDefaultState(this.getStateDefinition().any());
+    }
+
+    @Override
+    protected float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
+        return ShapeLightTraits.materialOccludesAt(level, pos) ? 0.8F : 1.0F;
     }
 
     public EnumShape getShape() {
@@ -300,6 +306,11 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
             return entity.getEffectiveBaseMaterialState().getDestroyProgress(player, level, pos);
         }
         return super.getDestroyProgress(state, player, level, pos);
+    }
+
+    @Override
+    public boolean hasDynamicLightEmission(BlockState state) {
+        return true;
     }
 
     @Override
