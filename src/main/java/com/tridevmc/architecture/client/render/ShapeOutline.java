@@ -8,6 +8,8 @@ import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.common.shape.EnumShape;
 import com.tridevmc.architecture.core.math.ITrans3;
 import com.tridevmc.architecture.core.math.IVector3;
+import com.tridevmc.architecture.core.math.PointSnapper;
+import com.tridevmc.architecture.core.math.integer.IVector3iImmutable;
 import com.tridevmc.architecture.core.model.mesh.IPart;
 import com.tridevmc.architecture.core.model.mesh.PolygonData;
 
@@ -92,7 +94,7 @@ public final class ShapeOutline {
     }
 
     private static List<Edge> collectEdges(Collection<IPart<String, PolygonData>> parts) {
-        var snapper = new PointSnapper();
+        var snapper = new PointSnapper(MERGE_TOLERANCE);
         var normals = new ArrayList<IVector3>();
         var candidates = new HashMap<Segment, List<EdgeFace>>();
         for (var part : parts) {
@@ -104,7 +106,7 @@ public final class ShapeOutline {
                     var vertices = polygon.getVertices();
                     var points = new ArrayList<Point>(vertices.size());
                     for (var vertex : vertices) {
-                        points.add(snapper.snap(vertex.getPos()));
+                        points.add(Point.of(snapper.snap(vertex.getPos())));
                     }
                     for (int i = 0; i < points.size(); i++) {
                         var a = points.get(i);
@@ -212,9 +214,9 @@ public final class ShapeOutline {
             vertices.add(segment.a());
             vertices.add(segment.b());
         }
-        var grid = new HashMap<Cell, List<Point>>();
+        var grid = new HashMap<IVector3iImmutable, List<Point>>();
         for (var vertex : vertices) {
-            grid.computeIfAbsent(cell(vertex, SPLIT_CELL_SIZE), ignored -> new ArrayList<>()).add(vertex);
+            grid.computeIfAbsent(gridCell(vertex, SPLIT_CELL_SIZE), ignored -> new ArrayList<>()).add(vertex);
         }
         var split = new HashMap<Segment, List<EdgeFace>>();
         for (var entry : candidates.entrySet()) {
@@ -230,7 +232,7 @@ public final class ShapeOutline {
         return split;
     }
 
-    private static List<Point> interiorPoints(Segment segment, Map<Cell, List<Point>> grid) {
+    private static List<Point> interiorPoints(Segment segment, Map<IVector3iImmutable, List<Point>> grid) {
         var a = segment.a();
         var b = segment.b();
         double ax = a.x();
@@ -243,17 +245,17 @@ public final class ShapeOutline {
         if (lengthSq == 0) {
             return List.of();
         }
-        long minCellX = Math.floorDiv(Math.min(a.x(), b.x()) - POINT_TOLERANCE, SPLIT_CELL_SIZE);
-        long maxCellX = Math.floorDiv(Math.max(a.x(), b.x()) + POINT_TOLERANCE, SPLIT_CELL_SIZE);
-        long minCellY = Math.floorDiv(Math.min(a.y(), b.y()) - POINT_TOLERANCE, SPLIT_CELL_SIZE);
-        long maxCellY = Math.floorDiv(Math.max(a.y(), b.y()) + POINT_TOLERANCE, SPLIT_CELL_SIZE);
-        long minCellZ = Math.floorDiv(Math.min(a.z(), b.z()) - POINT_TOLERANCE, SPLIT_CELL_SIZE);
-        long maxCellZ = Math.floorDiv(Math.max(a.z(), b.z()) + POINT_TOLERANCE, SPLIT_CELL_SIZE);
+        int minCellX = (int) Math.floorDiv(Math.min(a.x(), b.x()) - POINT_TOLERANCE, SPLIT_CELL_SIZE);
+        int maxCellX = (int) Math.floorDiv(Math.max(a.x(), b.x()) + POINT_TOLERANCE, SPLIT_CELL_SIZE);
+        int minCellY = (int) Math.floorDiv(Math.min(a.y(), b.y()) - POINT_TOLERANCE, SPLIT_CELL_SIZE);
+        int maxCellY = (int) Math.floorDiv(Math.max(a.y(), b.y()) + POINT_TOLERANCE, SPLIT_CELL_SIZE);
+        int minCellZ = (int) Math.floorDiv(Math.min(a.z(), b.z()) - POINT_TOLERANCE, SPLIT_CELL_SIZE);
+        int maxCellZ = (int) Math.floorDiv(Math.max(a.z(), b.z()) + POINT_TOLERANCE, SPLIT_CELL_SIZE);
         var interior = new ArrayList<Point>();
-        for (long cx = minCellX; cx <= maxCellX; cx++) {
-            for (long cy = minCellY; cy <= maxCellY; cy++) {
-                for (long cz = minCellZ; cz <= maxCellZ; cz++) {
-                    var points = grid.get(new Cell(cx, cy, cz));
+        for (int cx = minCellX; cx <= maxCellX; cx++) {
+            for (int cy = minCellY; cy <= maxCellY; cy++) {
+                for (int cz = minCellZ; cz <= maxCellZ; cz++) {
+                    var points = grid.get(IVector3iImmutable.of(cx, cy, cz));
                     if (points == null) {
                         continue;
                     }
@@ -298,9 +300,9 @@ public final class ShapeOutline {
         return a.compareTo(b) < 0 ? new Segment(a, b) : new Segment(b, a);
     }
 
-    private static Cell cell(Point point, long size) {
-        return new Cell(Math.floorDiv(point.x(), size), Math.floorDiv(point.y(), size),
-                Math.floorDiv(point.z(), size));
+    private static IVector3iImmutable gridCell(Point point, long size) {
+        return IVector3iImmutable.of((int) Math.floorDiv(point.x(), size), (int) Math.floorDiv(point.y(), size),
+                (int) Math.floorDiv(point.z(), size));
     }
 
     private static int find(int[] parent, int index) {
@@ -409,52 +411,6 @@ public final class ShapeOutline {
             double dz = (b.z() - a.z()) / Point.PRECISION;
             return Math.sqrt(dx * dx + dy * dy + dz * dz);
         }
-    }
-
-    private static final class PointSnapper {
-        private final Map<Point, Point> snapped = new HashMap<>();
-        private final Map<Cell, List<Point>> cells = new HashMap<>();
-
-        Point snap(IVector3 vector) {
-            var point = Point.of(vector);
-            var existing = this.snapped.get(point);
-            if (existing != null) {
-                return existing;
-            }
-            long cx = Math.floorDiv(point.x(), POINT_TOLERANCE);
-            long cy = Math.floorDiv(point.y(), POINT_TOLERANCE);
-            long cz = Math.floorDiv(point.z(), POINT_TOLERANCE);
-            Point match = null;
-            search:
-            for (long dx = -1; dx <= 1; dx++) {
-                for (long dy = -1; dy <= 1; dy++) {
-                    for (long dz = -1; dz <= 1; dz++) {
-                        for (var candidate : this.cells.getOrDefault(new Cell(cx + dx, cy + dy, cz + dz), List.of())) {
-                            if (withinTolerance(point, candidate)) {
-                                match = candidate;
-                                break search;
-                            }
-                        }
-                    }
-                }
-            }
-            if (match == null) {
-                match = point;
-                this.cells.computeIfAbsent(new Cell(cx, cy, cz), ignored -> new ArrayList<>()).add(point);
-            }
-            this.snapped.put(point, match);
-            return match;
-        }
-
-        private static boolean withinTolerance(Point a, Point b) {
-            long dx = a.x() - b.x();
-            long dy = a.y() - b.y();
-            long dz = a.z() - b.z();
-            return dx * dx + dy * dy + dz * dz <= POINT_TOLERANCE_SQUARED;
-        }
-    }
-
-    private record Cell(long x, long y, long z) {
     }
 
     private record Point(long x, long y, long z) implements Comparable<Point> {
