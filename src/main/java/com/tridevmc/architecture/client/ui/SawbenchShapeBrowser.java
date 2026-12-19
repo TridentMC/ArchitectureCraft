@@ -106,9 +106,11 @@ final class SawbenchShapeBrowser {
     }
 
     private void composeShape(EnumShape shape, ICompositionScope scope) {
-        scope.e(new Tooltip(Component.translatable(shape.getLocalizationKey())), tooltip -> {
-            tooltip.layout().fixedSize(SawbenchPanel.SLOT_SIZE, SawbenchPanel.SLOT_SIZE);
-            tooltip.fillSlot(Tooltip.CONTENT_SLOT, content -> content.e(new Stack(), tile -> {
+        var tooltip = new Tooltip(Component.translatable(shape.getLocalizationKey()));
+        tooltip.setDelay(0);
+        scope.e(tooltip, tooltipScope -> {
+            tooltipScope.layout().fixedSize(SawbenchPanel.SLOT_SIZE, SawbenchPanel.SLOT_SIZE);
+            tooltipScope.fillSlot(Tooltip.CONTENT_SLOT, content -> content.e(new Stack(), tile -> {
                 tile.layout().fillMax().contentAlignment(Alignment.CENTER);
                 tile.e(new Sprite(RECIPE_SLOT), background -> background.layout().fillMax());
                 tile.e(new ItemDisplay(() -> this.preview.apply(shape)));
