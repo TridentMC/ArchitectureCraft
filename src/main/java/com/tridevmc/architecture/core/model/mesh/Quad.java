@@ -230,10 +230,28 @@ public record Quad<D extends IPolygonData<D>>(@NotNull IFace<D> face,
 
     @Override
     public @NotNull IPolygon<D> transform(@NotNull IFace<D> face, @NotNull ITrans3 trans, boolean transformUVs) {
+        var transformedData = this.getPolygonData().transform(trans);
+        var vertexIndices = this.getVertexIndices();
+        // Rotations can change which corner of a full block face comes first; restore vanilla's corner order
+        // so smooth lighting keeps mapping ambient occlusion and light values to the right vertices.
+        double[] x = new double[4];
+        double[] y = new double[4];
+        double[] z = new double[4];
+        for (int i = 0; i < 4; i++) {
+            var pos = face.getVertex(vertexIndices.getInt(i)).getPos();
+            x[i] = pos.getX();
+            y[i] = pos.getY();
+            z[i] = pos.getZ();
+        }
+        var order = MeshHelper.canonicalFullFaceOrder(transformedData.face(), x, y, z, 0.0, 1.0);
+        if (order != null && (order[0] != 0 || order[1] != 1 || order[2] != 2 || order[3] != 3)) {
+            vertexIndices = IntImmutableList.of(vertexIndices.getInt(order[0]), vertexIndices.getInt(order[1]),
+                    vertexIndices.getInt(order[2]), vertexIndices.getInt(order[3]));
+        }
         return new Quad<D>(
                 face,
-                this.getPolygonData().transform(trans),
-                this.getVertexIndices(),
+                transformedData,
+                vertexIndices,
                 trans.transformNormalImmutable(this.getNormal()),
                 trans.transformAABB(this.getAABB())
         );

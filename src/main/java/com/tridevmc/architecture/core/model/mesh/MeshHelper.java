@@ -75,4 +75,85 @@ public class MeshHelper {
         return uvs;
     }
 
+    private static final double FULL_FACE_EPSILON = 1.0E-4;
+
+    // Vanilla's FaceInfo corner order for each direction, indexed by FaceDirection.getIndex().
+    // Each entry encodes the four corners of a full block face as (firstAxisHigh << 1) | secondAxisHigh,
+    // where the in-plane axes are (X, Z) for Y faces, (X, Y) for Z faces, and (Y, Z) for X faces.
+    private static final int[][] FULL_FACE_CORNERS = {
+            {0b01, 0b00, 0b10, 0b11}, // DOWN
+            {0b00, 0b01, 0b11, 0b10}, // UP
+            {0b11, 0b10, 0b00, 0b01}, // NORTH
+            {0b01, 0b00, 0b10, 0b11}, // SOUTH
+            {0b10, 0b00, 0b01, 0b11}, // WEST
+            {0b11, 0b01, 0b00, 0b10}  // EAST
+    };
+
+    /**
+     * Returns the vertex slot order that puts a full block-face quad into vanilla's FaceInfo corner order,
+     * or {@code null} if the given vertices do not form a full block face aligned with the given direction.
+     * Smooth lighting maps per-vertex ambient occlusion and light values by vertex index, so full block faces
+     * must be emitted in this order.
+     *
+     * @param face      the face direction of the quad.
+     * @param x         the x position of each vertex.
+     * @param y         the y position of each vertex.
+     * @param z         the z position of each vertex.
+     * @param minCoord  the coordinate of the block's minimum corner on each axis.
+     * @param maxCoord  the coordinate of the block's maximum corner on each axis.
+     * @return the slot order, or {@code null} if the quad is not a full block face.
+     */
+    public static int[] canonicalFullFaceOrder(FaceDirection face, double[] x, double[] y, double[] z,
+                                               double minCoord, double maxCoord) {
+        if (x.length != 4 || y.length != 4 || z.length != 4) {
+            return null;
+        }
+        int index = face.getIndex();
+        int axis = index <= 1 ? 1 : index <= 3 ? 2 : 0;
+        int firstAxis = axis == 0 ? 1 : 0;
+        int secondAxis = axis == 1 ? 2 : axis == 2 ? 1 : 2;
+        double[] axisCoords = new double[4];
+        double[] first = new double[4];
+        double[] second = new double[4];
+        for (int i = 0; i < 4; i++) {
+            axisCoords[i] = axis == 0 ? x[i] : axis == 1 ? y[i] : z[i];
+            first[i] = firstAxis == 0 ? x[i] : firstAxis == 1 ? y[i] : z[i];
+            second[i] = secondAxis == 0 ? x[i] : secondAxis == 1 ? y[i] : z[i];
+        }
+        for (int i = 1; i < 4; i++) {
+            if (Math.abs(axisCoords[i] - axisCoords[0]) > FULL_FACE_EPSILON) {
+                return null;
+            }
+        }
+        double minFirst = Math.min(Math.min(first[0], first[1]), Math.min(first[2], first[3]));
+        double maxFirst = Math.max(Math.max(first[0], first[1]), Math.max(first[2], first[3]));
+        double minSecond = Math.min(Math.min(second[0], second[1]), Math.min(second[2], second[3]));
+        double maxSecond = Math.max(Math.max(second[0], second[1]), Math.max(second[2], second[3]));
+        if (minFirst > minCoord + FULL_FACE_EPSILON || minSecond > minCoord + FULL_FACE_EPSILON
+                || maxFirst < maxCoord - FULL_FACE_EPSILON || maxSecond < maxCoord - FULL_FACE_EPSILON) {
+            return null;
+        }
+        double mid = (minCoord + maxCoord) * 0.5;
+        int[] corners = FULL_FACE_CORNERS[index];
+        int[] order = new int[4];
+        for (int slot = 0; slot < 4; slot++) {
+            int target = corners[slot];
+            int match = -1;
+            for (int i = 0; i < 4; i++) {
+                int bits = ((first[i] > mid ? 1 : 0) << 1) | (second[i] > mid ? 1 : 0);
+                if (bits == target) {
+                    if (match != -1) {
+                        return null;
+                    }
+                    match = i;
+                }
+            }
+            if (match == -1) {
+                return null;
+            }
+            order[slot] = match;
+        }
+        return order;
+    }
+
 }
