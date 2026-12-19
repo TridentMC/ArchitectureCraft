@@ -2,16 +2,20 @@ package com.tridevmc.architecture.common.block;
 
 import com.google.common.collect.ImmutableList;
 import com.tridevmc.architecture.common.block.state.BlockStateArchitecture;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientation;
 import com.tridevmc.architecture.core.ArchitectureLog;
 import com.tridevmc.architecture.core.math.ITrans3;
 import com.tridevmc.architecture.core.math.ITrans3Immutable;
 import com.tridevmc.architecture.core.physics.AABB;
 import com.tridevmc.compound.core.reflect.WrappedField;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.NotNull;
@@ -62,6 +66,11 @@ public class BlockArchitecture extends Block {
      */
     public ITrans3Immutable getTransformForState(BlockStateArchitecture state) {
         return ITrans3.ofIdentity();
+    }
+
+    public ShapeOrientation orientationForPlacement(Level level, BlockPos pos, ShapeOrientation fallback,
+                                                    BlockHitResult hit, Player player) {
+        return fallback;
     }
 
     /**

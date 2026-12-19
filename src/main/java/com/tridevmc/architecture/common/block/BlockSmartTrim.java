@@ -14,6 +14,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
@@ -22,6 +23,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -156,10 +158,11 @@ public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> implements 
         return null;
     }
 
-    public ShapeOrientation orientationForPlacement(LevelReader level, BlockPos pos, ShapeOrientation fallback,
-                                                    BlockPos clickedNeighbor) {
-        return this.isBalustrade() ? fallback
-                : ArchitraveConnections.orientationForPlacement(level, pos, fallback, clickedNeighbor);
+    @Override
+    public ShapeOrientation orientationForPlacement(Level level, BlockPos pos, ShapeOrientation fallback,
+                                                    BlockHitResult hit, Player player) {
+        return player.isSecondaryUseActive() || this.isBalustrade() ? fallback
+                : ArchitraveConnections.orientationForPlacement(level, pos, fallback, hit.getBlockPos());
     }
 
     private BlockState withProfile(LevelReader level, BlockPos pos, BlockStateShape state) {

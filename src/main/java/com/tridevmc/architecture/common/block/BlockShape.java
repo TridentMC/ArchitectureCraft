@@ -126,6 +126,10 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
         return this.shape.getPlacementLogic();
     }
 
+    public boolean canMountOn(BlockShape<?> support) {
+        return support == this || support.getShape() == this.getShape().getDefaultGeometry();
+    }
+
     @SuppressWarnings("unchecked")
     private T self() {
         return (T) this;

@@ -39,10 +39,7 @@ public enum ShapePlacementLogicSmart implements IShapePlacementLogic<BlockArchit
             var up = mountingFace(block, level, player, hit);
             var uphill = ShapePlacementLogicOnFace.tangent(up, player);
             var fallback = ShapePlacementLogicOnFace.along(up, ShapePlacementLogicOnFace.cross(uphill, up));
-            if (!player.isSecondaryUseActive() && block instanceof BlockSmartTrim trim && !trim.isBalustrade()) {
-                return trim.orientationForPlacement(level, pos, fallback, hit.getBlockPos());
-            }
-            return fallback;
+            return block.orientationForPlacement(level, pos, fallback, hit, player);
         }
     },
     BALUSTRADE {
@@ -90,15 +87,7 @@ public enum ShapePlacementLogicSmart implements IShapePlacementLogic<BlockArchit
         if (!player.isSecondaryUseActive() && block instanceof BlockShape<?> placing
                 && level.getBlockState(hit.getBlockPos()) instanceof BlockStateShape support
                 && support.getBlock() instanceof BlockShape<?> placed) {
-            var compatible = switch (placing.getShape()) {
-                case ROOF, ROOF_SMART_RIDGE, ROOF_SMART_VALLEY -> switch (placed.getShape()) {
-                    case ROOF, ROOF_TILE, ROOF_INNER_CORNER, ROOF_OUTER_CORNER, ROOF_RIDGE, ROOF_VALLEY,
-                         ROOF_SMART_RIDGE, ROOF_SMART_VALLEY -> true;
-                    default -> false;
-                };
-                default -> support.is(block) || placed.getShape() == placing.getShape().getDefaultGeometry();
-            };
-            if (compatible) {
+            if (placing.canMountOn(placed)) {
                 var mount = support.getTransform().transformDirection(Direction.UP);
                 if (mount.getAxis() != face.getAxis()) {
                     return mount;

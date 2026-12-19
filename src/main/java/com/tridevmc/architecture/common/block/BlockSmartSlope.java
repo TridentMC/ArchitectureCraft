@@ -3,7 +3,7 @@ package com.tridevmc.architecture.common.block;
 import com.tridevmc.architecture.common.block.state.BlockStateArchitecture;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.common.shape.EnumShape;
-import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverPointedWithSpin;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientation;
 import com.tridevmc.architecture.core.math.IMatrix4Immutable;
 import com.tridevmc.architecture.core.math.ITrans3;
 import com.tridevmc.architecture.core.math.ITrans3Immutable;
@@ -12,13 +12,16 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
@@ -29,8 +32,12 @@ public class BlockSmartSlope extends BlockShape<BlockSmartSlope> implements ISha
     private static final EnumProperty<Profile> PROFILE = EnumProperty.create("profile", Profile.class);
     private static final IMatrix4Immutable TURN = IMatrix4Immutable.ofRotationXYZ(0.5, 0.5, 0.5, 0, 90, 0);
 
+    private final SlopeFamily family;
+
     public BlockSmartSlope(EnumShape shape) {
         super(shape);
+        this.family = SlopeFamily.ofShape(shape)
+                .orElseThrow(() -> new IllegalArgumentException("Not a slope shape: " + shape));
     }
 
     @Override
@@ -42,7 +49,7 @@ public class BlockSmartSlope extends BlockShape<BlockSmartSlope> implements ISha
     }
 
     private boolean hasCorners() {
-        return this.getShape() == EnumShape.ROOF || this.getShape() == EnumShape.STAIRS_SMART;
+        return SlopeFamily.supportsProfiles(this.getShape());
     }
 
     @Override
@@ -54,8 +61,12 @@ public class BlockSmartSlope extends BlockShape<BlockSmartSlope> implements ISha
     @Override
     protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
                                      Direction direction, BlockPos neighborPos, BlockState neighbor, RandomSource random) {
-        return state instanceof BlockStateShape roof ? this.resolve(level, pos, roof)
-                : super.updateShape(state, level, ticks, pos, direction, neighborPos, neighbor, random);
+        if (state instanceof BlockStateShape shape) {
+            // Profiles and roof joins only depend on neighbours around the shape's up axis.
+            var up = shape.getTransform().transformDirection(Direction.UP);
+            return direction.getAxis() == up.getAxis() ? state : this.resolve(level, pos, shape);
+        }
+        return super.updateShape(state, level, ticks, pos, direction, neighborPos, neighbor, random);
     }
 
     @Override
@@ -72,74 +83,63 @@ public class BlockSmartSlope extends BlockShape<BlockSmartSlope> implements ISha
     }
 
     private EnumShape geometry(Profile profile) {
-        return switch (profile) {
-            case SLOPE -> this.getShape().getDefaultGeometry();
-            case INNER, INNER_TURNED -> this.getShape() == EnumShape.ROOF ? EnumShape.ROOF_INNER_CORNER : EnumShape.STAIRS_INNER_CORNER;
-            case OUTER, OUTER_TURNED -> this.getShape() == EnumShape.ROOF ? EnumShape.ROOF_OUTER_CORNER : EnumShape.STAIRS_OUTER_CORNER;
-        };
+        return this.family.geometry(profile);
     }
 
     @Override
     public ITrans3Immutable getTransformForState(BlockStateArchitecture state) {
         var transform = super.getTransformForState(state);
-        return this.hasCorners() && state.getValue(PROFILE).turn
+        return this.hasCorners() && state.getValue(PROFILE).turn()
                 ? ITrans3.ofImmutable(transform.matrix().asMutable().mul(TURN)) : transform;
     }
 
     @Override
+    public ShapeOrientation orientationForPlacement(Level level, BlockPos pos, ShapeOrientation fallback,
+                                                    BlockHitResult hit, Player player) {
+        return !player.isSecondaryUseActive() && this.hasCorners()
+                ? SmartSlopeConnections.orientationForPlacement(this.family, level, pos, fallback)
+                : fallback;
+    }
+
+    @Override
+    public boolean canMountOn(BlockShape<?> support) {
+        return this.family.supportsMount(support.getShape());
+    }
+
+    @Override
     public List<IShapeConnections.Link> connections(LevelReader level, BlockPos pos, BlockStateShape state) {
-        if (this.getShape() != EnumShape.ROOF && this.getShape() != EnumShape.STAIRS_SMART) {
-            return List.of();
-        }
-        return SlopeConnectionLinks.links(this, level, pos, state);
+        return this.hasCorners()
+                ? SmartSlopeConnections.connections(this.family, level, pos, state)
+                : List.of();
     }
 
     public BlockState resolve(BlockGetter level, BlockPos pos, BlockStateShape state) {
-        if (!this.hasCorners()) {
-            return state;
-        }
-        var orientation = frame(state);
-        var up = orientation.transformDirection(Direction.UP);
-        var uphill = orientation.transformDirection(Direction.EAST);
-        var south = orientation.transformDirection(Direction.SOUTH);
-        var uphillNeighbor = this.uphillAt(level, pos.relative(uphill), up);
-        if (uphillNeighbor != null && uphillNeighbor.getAxis() != uphill.getAxis()
-                && this.uphillAt(level, pos.relative(uphillNeighbor.getOpposite()), up) != uphill) {
-            return state.setValue(PROFILE, uphillNeighbor == south ? Profile.OUTER : Profile.OUTER_TURNED);
-        }
-        var downhillNeighbor = this.uphillAt(level, pos.relative(uphill.getOpposite()), up);
-        if (downhillNeighbor != null && downhillNeighbor.getAxis() != uphill.getAxis()
-                && this.uphillAt(level, pos.relative(downhillNeighbor), up) != uphill) {
-            return state.setValue(PROFILE, downhillNeighbor == south ? Profile.INNER : Profile.INNER_TURNED);
-        }
-        return state.setValue(PROFILE, Profile.SLOPE);
+        return this.hasCorners()
+                ? state.setValue(PROFILE, SmartSlopeConnections.profile(this.family, level, pos, state))
+                : state;
     }
 
-    private @Nullable Direction uphillAt(BlockGetter level, BlockPos pos, Direction up) {
-        if (!(level.getBlockState(pos) instanceof BlockStateShape state)
-                || !(state.getBlock() instanceof BlockShape<?> block)
-                || (block.getShape() != this.getShape() && block.getShape() != this.getShape().getDefaultGeometry())) {
-            return null;
-        }
-        var transform = frame(state);
-        return transform.transformDirection(Direction.UP) == up ? transform.transformDirection(Direction.EAST) : null;
-    }
-
-    private static ITrans3 frame(BlockStateShape state) {
-        return ShapeTransformationResolverPointedWithSpin.INSTANCE.resolve(state);
-    }
-
-    private enum Profile implements StringRepresentable {
-        SLOPE(false),
-        INNER(false),
-        INNER_TURNED(true),
-        OUTER(false),
-        OUTER_TURNED(true);
+    enum Profile implements StringRepresentable {
+        SLOPE(false, SmartSlopeConnections.Geometry.SLOPE),
+        INNER(false, SmartSlopeConnections.Geometry.INNER),
+        OUTER(false, SmartSlopeConnections.Geometry.OUTER),
+        INNER_TURNED(true, SmartSlopeConnections.Geometry.INNER),
+        OUTER_TURNED(true, SmartSlopeConnections.Geometry.OUTER);
 
         private final boolean turn;
+        private final SmartSlopeConnections.Geometry kind;
 
-        Profile(boolean turn) {
+        Profile(boolean turn, SmartSlopeConnections.Geometry kind) {
             this.turn = turn;
+            this.kind = kind;
+        }
+
+        boolean turn() {
+            return this.turn;
+        }
+
+        SmartSlopeConnections.Geometry kind() {
+            return this.kind;
         }
 
         @Override
