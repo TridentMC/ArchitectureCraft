@@ -26,12 +26,19 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
 public final class ShapeOutline {
     private static final double SHARP_EDGE_DOT = Math.cos(Math.PI / 4);
+    private static final double MERGE_TOLERANCE = 1.0E-4;
+    private static final double CREASE_TOLERANCE = 1.0E-6;
+    private static final long POINT_TOLERANCE = Math.round(MERGE_TOLERANCE * Point.PRECISION);
+    private static final long POINT_TOLERANCE_SQUARED = POINT_TOLERANCE * POINT_TOLERANCE;
+    private static final long SPLIT_CELL_SIZE = 62_500;
     private static final Map<Layout, List<Edge>> OUTLINES = CacheBuilder.newBuilder()
             .maximumSize(128).<Layout, List<Edge>>build().asMap();
 
@@ -85,31 +92,248 @@ public final class ShapeOutline {
     }
 
     private static List<Edge> collectEdges(Collection<IPart<String, PolygonData>> parts) {
-        var candidates = new HashMap<Segment, List<IVector3>>();
+        var snapper = new PointSnapper();
+        var normals = new ArrayList<IVector3>();
+        var candidates = new HashMap<Segment, List<EdgeFace>>();
         for (var part : parts) {
             for (var face : part.getFaces()) {
                 for (var polygon : face.getPolygons()) {
                     var normal = polygon.getNormal();
+                    int polygonId = normals.size();
+                    normals.add(normal);
                     var vertices = polygon.getVertices();
-                    for (int i = 0; i < vertices.size(); i++) {
-                        var a = Point.of(vertices.get(i).getPos());
-                        var b = Point.of(vertices.get((i + 1) % vertices.size()).getPos());
-                        if (!a.equals(b)) {
-                            var segment = a.compareTo(b) < 0 ? new Segment(a, b) : new Segment(b, a);
-                            candidates.computeIfAbsent(segment, ignored -> new ArrayList<>(2)).add(normal);
+                    var points = new ArrayList<Point>(vertices.size());
+                    for (var vertex : vertices) {
+                        points.add(snapper.snap(vertex.getPos()));
+                    }
+                    for (int i = 0; i < points.size(); i++) {
+                        var a = points.get(i);
+                        var b = points.get((i + 1) % points.size());
+                        if (a.equals(b)) {
+                            continue;
+                        }
+                        var segment = ordered(a, b);
+                        candidates.computeIfAbsent(segment, ignored -> new ArrayList<>(2))
+                                .add(new EdgeFace(polygonId, normal));
+                    }
+                }
+            }
+        }
+        var split = splitAtInteriorVertices(candidates);
+        var hidden = hiddenPolygons(normals, split);
+        var edges = new ArrayList<Edge>();
+        for (var entry : split.entrySet()) {
+            var kept = new ArrayList<IVector3>(entry.getValue().size());
+            for (var face : entry.getValue()) {
+                if (!hidden[face.polygon()]) {
+                    kept.add(face.normal());
+                }
+            }
+            if (!kept.isEmpty() && hasBoundaryOrCrease(kept)) {
+                edges.add(new Edge(entry.getKey(), List.copyOf(kept)));
+            }
+        }
+        return List.copyOf(edges);
+    }
+
+    private static boolean[] hiddenPolygons(List<IVector3> normals, Map<Segment, List<EdgeFace>> split) {
+        int count = normals.size();
+        var parent = new int[count];
+        for (int i = 0; i < count; i++) {
+            parent[i] = i;
+        }
+        for (var faces : split.values()) {
+            for (int i = 0; i < faces.size(); i++) {
+                var a = faces.get(i);
+                for (int j = i + 1; j < faces.size(); j++) {
+                    var b = faces.get(j);
+                    if (a.polygon() != b.polygon() && opposite(a.normal(), b.normal())) {
+                        union(parent, a.polygon(), b.polygon());
+                    }
+                }
+            }
+        }
+        var perimeter = new double[count];
+        for (var entry : split.entrySet()) {
+            var faces = entry.getValue();
+            var length = entry.getKey().length();
+            for (int i = 0; i < faces.size(); i++) {
+                var face = faces.get(i);
+                boolean sharedWithCoplanar = false;
+                for (int j = 0; j < faces.size(); j++) {
+                    if (i != j && faces.get(j).polygon() != face.polygon()
+                            && coplanar(face.normal(), faces.get(j).normal())) {
+                        sharedWithCoplanar = true;
+                        break;
+                    }
+                }
+                if (!sharedWithCoplanar) {
+                    perimeter[face.polygon()] += length;
+                }
+            }
+        }
+        var components = new HashMap<Integer, List<Integer>>();
+        for (int i = 0; i < count; i++) {
+            components.computeIfAbsent(find(parent, i), ignored -> new ArrayList<>()).add(i);
+        }
+        var hidden = new boolean[count];
+        for (var members : components.values()) {
+            if (members.size() < 2) {
+                continue;
+            }
+            var reference = normals.get(members.getFirst());
+            double positive = 0;
+            double negative = 0;
+            for (int id : members) {
+                if (dot(normals.get(id), reference) >= 0) {
+                    positive += perimeter[id];
+                } else {
+                    negative += perimeter[id];
+                }
+            }
+            double total = positive + negative;
+            if (total <= 0 || Math.abs(positive - negative) <= total * CREASE_TOLERANCE) {
+                continue;
+            }
+            boolean keepPositive = positive > negative;
+            for (int id : members) {
+                if ((dot(normals.get(id), reference) >= 0) != keepPositive) {
+                    hidden[id] = true;
+                }
+            }
+        }
+        return hidden;
+    }
+
+    private static Map<Segment, List<EdgeFace>> splitAtInteriorVertices(
+            Map<Segment, List<EdgeFace>> candidates) {
+        var vertices = new LinkedHashSet<Point>();
+        for (var segment : candidates.keySet()) {
+            vertices.add(segment.a());
+            vertices.add(segment.b());
+        }
+        var grid = new HashMap<Cell, List<Point>>();
+        for (var vertex : vertices) {
+            grid.computeIfAbsent(cell(vertex, SPLIT_CELL_SIZE), ignored -> new ArrayList<>()).add(vertex);
+        }
+        var split = new HashMap<Segment, List<EdgeFace>>();
+        for (var entry : candidates.entrySet()) {
+            var segment = entry.getKey();
+            var interior = interiorPoints(segment, grid);
+            var previous = segment.a();
+            for (var point : interior) {
+                addSplit(split, previous, point, entry.getValue());
+                previous = point;
+            }
+            addSplit(split, previous, segment.b(), entry.getValue());
+        }
+        return split;
+    }
+
+    private static List<Point> interiorPoints(Segment segment, Map<Cell, List<Point>> grid) {
+        var a = segment.a();
+        var b = segment.b();
+        double ax = a.x();
+        double ay = a.y();
+        double az = a.z();
+        double dx = b.x() - ax;
+        double dy = b.y() - ay;
+        double dz = b.z() - az;
+        double lengthSq = dx * dx + dy * dy + dz * dz;
+        if (lengthSq == 0) {
+            return List.of();
+        }
+        long minCellX = Math.floorDiv(Math.min(a.x(), b.x()) - POINT_TOLERANCE, SPLIT_CELL_SIZE);
+        long maxCellX = Math.floorDiv(Math.max(a.x(), b.x()) + POINT_TOLERANCE, SPLIT_CELL_SIZE);
+        long minCellY = Math.floorDiv(Math.min(a.y(), b.y()) - POINT_TOLERANCE, SPLIT_CELL_SIZE);
+        long maxCellY = Math.floorDiv(Math.max(a.y(), b.y()) + POINT_TOLERANCE, SPLIT_CELL_SIZE);
+        long minCellZ = Math.floorDiv(Math.min(a.z(), b.z()) - POINT_TOLERANCE, SPLIT_CELL_SIZE);
+        long maxCellZ = Math.floorDiv(Math.max(a.z(), b.z()) + POINT_TOLERANCE, SPLIT_CELL_SIZE);
+        var interior = new ArrayList<Point>();
+        for (long cx = minCellX; cx <= maxCellX; cx++) {
+            for (long cy = minCellY; cy <= maxCellY; cy++) {
+                for (long cz = minCellZ; cz <= maxCellZ; cz++) {
+                    var points = grid.get(new Cell(cx, cy, cz));
+                    if (points == null) {
+                        continue;
+                    }
+                    for (var point : points) {
+                        if (point.equals(a) || point.equals(b)) {
+                            continue;
+                        }
+                        double px = point.x() - ax;
+                        double py = point.y() - ay;
+                        double pz = point.z() - az;
+                        double along = px * dx + py * dy + pz * dz;
+                        if (along <= 0 || along >= lengthSq) {
+                            continue;
+                        }
+                        double crossX = py * dz - pz * dy;
+                        double crossY = pz * dx - px * dz;
+                        double crossZ = px * dy - py * dx;
+                        double crossSq = crossX * crossX + crossY * crossY + crossZ * crossZ;
+                        if (crossSq <= (double) POINT_TOLERANCE_SQUARED * lengthSq) {
+                            interior.add(point);
                         }
                     }
                 }
             }
         }
-        return candidates.entrySet().stream()
-                .filter(entry -> hasBoundaryOrCrease(entry.getValue()))
-                .map(entry -> new Edge(entry.getKey(), List.copyOf(entry.getValue()))).toList();
+        if (interior.size() > 1) {
+            interior.sort(Comparator.comparingDouble(point ->
+                    (point.x() - ax) * dx + (point.y() - ay) * dy + (point.z() - az) * dz));
+        }
+        return interior;
+    }
+
+    private static void addSplit(Map<Segment, List<EdgeFace>> split, Point a, Point b,
+                                 List<EdgeFace> faces) {
+        if (a.equals(b)) {
+            return;
+        }
+        split.computeIfAbsent(ordered(a, b), ignored -> new ArrayList<>(faces.size())).addAll(faces);
+    }
+
+    private static Segment ordered(Point a, Point b) {
+        return a.compareTo(b) < 0 ? new Segment(a, b) : new Segment(b, a);
+    }
+
+    private static Cell cell(Point point, long size) {
+        return new Cell(Math.floorDiv(point.x(), size), Math.floorDiv(point.y(), size),
+                Math.floorDiv(point.z(), size));
+    }
+
+    private static int find(int[] parent, int index) {
+        while (parent[index] != index) {
+            parent[index] = parent[parent[index]];
+            index = parent[index];
+        }
+        return index;
+    }
+
+    private static void union(int[] parent, int a, int b) {
+        int rootA = find(parent, a);
+        int rootB = find(parent, b);
+        if (rootA != rootB) {
+            parent[rootB] = rootA;
+        }
+    }
+
+    private static boolean opposite(IVector3 a, IVector3 b) {
+        return dot(a, b) < -1.0 + CREASE_TOLERANCE;
+    }
+
+    private static boolean coplanar(IVector3 a, IVector3 b) {
+        return Math.abs(dot(a, b)) > 1.0 - CREASE_TOLERANCE;
+    }
+
+    private static double dot(IVector3 a, IVector3 b) {
+        return a.x() * b.x() + a.y() * b.y() + a.z() * b.z();
     }
 
     private static boolean hasBoundaryOrCrease(List<IVector3> normals) {
         return normals.size() == 1
-                || normals.stream().skip(1).anyMatch(normal -> Math.abs(normal.dot(normals.getFirst())) < 1 - 1.0E-6);
+                || normals.stream().skip(1).anyMatch(normal -> Math.abs(dot(normal, normals.getFirst())) < 1 - CREASE_TOLERANCE);
     }
 
     private static List<Line> visibleEdges(List<Edge> edges, ITrans3 transform, Vec3 camera) {
@@ -175,7 +399,62 @@ public final class ShapeOutline {
     private record Line(IVector3 a, IVector3 b) {
     }
 
+    private record EdgeFace(int polygon, IVector3 normal) {
+    }
+
     private record Segment(Point a, Point b) {
+        double length() {
+            double dx = (b.x() - a.x()) / Point.PRECISION;
+            double dy = (b.y() - a.y()) / Point.PRECISION;
+            double dz = (b.z() - a.z()) / Point.PRECISION;
+            return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }
+    }
+
+    private static final class PointSnapper {
+        private final Map<Point, Point> snapped = new HashMap<>();
+        private final Map<Cell, List<Point>> cells = new HashMap<>();
+
+        Point snap(IVector3 vector) {
+            var point = Point.of(vector);
+            var existing = this.snapped.get(point);
+            if (existing != null) {
+                return existing;
+            }
+            long cx = Math.floorDiv(point.x(), POINT_TOLERANCE);
+            long cy = Math.floorDiv(point.y(), POINT_TOLERANCE);
+            long cz = Math.floorDiv(point.z(), POINT_TOLERANCE);
+            Point match = null;
+            search:
+            for (long dx = -1; dx <= 1; dx++) {
+                for (long dy = -1; dy <= 1; dy++) {
+                    for (long dz = -1; dz <= 1; dz++) {
+                        for (var candidate : this.cells.getOrDefault(new Cell(cx + dx, cy + dy, cz + dz), List.of())) {
+                            if (withinTolerance(point, candidate)) {
+                                match = candidate;
+                                break search;
+                            }
+                        }
+                    }
+                }
+            }
+            if (match == null) {
+                match = point;
+                this.cells.computeIfAbsent(new Cell(cx, cy, cz), ignored -> new ArrayList<>()).add(point);
+            }
+            this.snapped.put(point, match);
+            return match;
+        }
+
+        private static boolean withinTolerance(Point a, Point b) {
+            long dx = a.x() - b.x();
+            long dy = a.y() - b.y();
+            long dz = a.z() - b.z();
+            return dx * dx + dy * dy + dz * dz <= POINT_TOLERANCE_SQUARED;
+        }
+    }
+
+    private record Cell(long x, long y, long z) {
     }
 
     private record Point(long x, long y, long z) implements Comparable<Point> {
