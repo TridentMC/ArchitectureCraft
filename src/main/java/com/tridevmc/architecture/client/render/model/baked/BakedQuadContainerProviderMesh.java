@@ -111,7 +111,7 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                 baker.setSprite(material);
                 baker.setTintIndex(tintIndex);
                 baker.setDirection(polygonData.face().toDirection());
-                baker.setShadeOverride(null);
+                baker.setShadeOverride(shadeOverride(polygonData, polygon));
                 baker.setAmbientOcclusion(true);
                 var startIndex = 0;
                 if (polygon.getVertexCount() == 3) {
@@ -130,6 +130,26 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                 builder.addQuad(baker.bakeQuad(), isCulled);
             }
         }
+    }
+
+    private static Direction shadeOverride(IPolygonData<?> polygonData, IPolygon<?> polygon) {
+        Direction face = polygonData.face().toDirection();
+        var normal = polygon.getVertex(0);
+        float nx = (float) normal.getNormalX();
+        float ny = (float) normal.getNormalY();
+        float nz = (float) normal.getNormalZ();
+        // Keep smooth shading for curved surfaces; only cardinal and 45-degree planar faces
+        // (roof slopes, wedges) should use their authored face brightness like vanilla blocks.
+        if (!isCardinalOrDiagonal(nx) || !isCardinalOrDiagonal(ny) || !isCardinalOrDiagonal(nz)) {
+            return null;
+        }
+        float dot = nx * face.getStepX() + ny * face.getStepY() + nz * face.getStepZ();
+        return dot >= 0.7F ? face : null;
+    }
+
+    private static boolean isCardinalOrDiagonal(float component) {
+        float abs = Math.abs(component);
+        return abs < 1.0E-3F || Math.abs(abs - 0.70710678F) < 1.0E-3F || Math.abs(abs - 1F) < 1.0E-3F;
     }
 
     private static boolean withinBlockSpace(IPolygon<?> polygon) {

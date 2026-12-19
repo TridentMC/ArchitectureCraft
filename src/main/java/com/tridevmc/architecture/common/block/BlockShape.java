@@ -115,7 +115,11 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
 
     @Override
     protected float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
-        return ShapeLightTraits.materialOccludesAt(level, pos) ? 0.8F : 1.0F;
+        if (state instanceof BlockStateShape shape && shape.isFullBlockShape()
+                && ShapeLightTraits.materialOccludesAt(level, pos)) {
+            return 0.2F;
+        }
+        return 1.0F;
     }
 
     public EnumShape getShape() {

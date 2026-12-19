@@ -3,6 +3,7 @@ package com.tridevmc.architecture.common.block.state;
 import com.google.common.base.Suppliers;
 import com.tridevmc.architecture.common.block.BlockShape;
 import com.tridevmc.architecture.common.shape.orientation.ShapeOrientation;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -18,6 +19,7 @@ public class BlockStateShape extends BlockStateArchitecture {
 
     private final ShapeOrientation cachedOrientation;
     private final Supplier<VoxelShape> cachedCollisionShape;
+    private volatile Boolean fullBlockShape;
     private volatile BlockStateShapeLightView occludingLightView;
     private volatile BlockStateShapeLightView transparentLightView;
 
@@ -46,6 +48,15 @@ public class BlockStateShape extends BlockStateArchitecture {
     @NotNull
     public VoxelShape getCollisionShape() {
         return this.cachedCollisionShape.get();
+    }
+
+    public boolean isFullBlockShape() {
+        Boolean full = this.fullBlockShape;
+        if (full == null) {
+            full = Block.isShapeFullBlock(this.getShape());
+            this.fullBlockShape = full;
+        }
+        return full;
     }
 
     public BlockState getLightView(boolean occludes) {

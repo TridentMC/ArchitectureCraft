@@ -36,16 +36,18 @@ final class ShapeLighter extends BlockModelLighter {
                 }
                 normal = faceNormal;
             }
-            this.lightVertex(level, state, pos, quad.position(i), normal, output, i);
+            this.lightVertex(level, state, pos, quad, quad.position(i), normal, output, i);
         }
     }
 
-    private void lightVertex(BlockAndTintGetter level, BlockState state, BlockPos pos, Vector3fc vertex,
-                             int normal, QuadInstance output, int index) {
+    private void lightVertex(BlockAndTintGetter level, BlockState state, BlockPos pos, BakedQuad quad,
+                             Vector3fc vertex, int normal, QuadInstance output, int index) {
         float nx = BakedNormals.unpackX(normal);
         float ny = BakedNormals.unpackY(normal);
         float nz = BakedNormals.unpackZ(normal);
-        float shade = 0.6F * nx * nx + (ny > 0 ? 1F : 0.5F) * ny * ny + 0.8F * nz * nz;
+        var shadeOverride = quad.materialInfo().shadeDirectionOverride();
+        float shade = shadeOverride != null ? level.cardinalLighting().byFace(shadeOverride)
+                : 0.6F * nx * nx + (ny > 0 ? 1F : 0.5F) * ny * ny + 0.8F * nz * nz;
 
         // The 1.12 sampling cube is centered half a block along the vertex normal.
         float x = vertex.x() + 0.5F * nx - 0.5F;
