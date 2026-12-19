@@ -4,6 +4,7 @@ import com.tridevmc.architecture.common.block.state.BlockStateArchitecture;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.common.shape.BalustradeLayout;
 import com.tridevmc.architecture.common.shape.EnumShape;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientation;
 import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverPointedWithSpin;
 import com.tridevmc.architecture.core.math.IMatrix4Immutable;
 import com.tridevmc.architecture.core.math.ITrans3;
@@ -57,7 +58,13 @@ public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> {
     @Override
     public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
         var state = super.getStateForPlacement(context);
-        return state instanceof BlockStateShape trim ? this.withProfile(context.getLevel(), context.getClickedPos(), trim) : state;
+        if (!(state instanceof BlockStateShape trim)) {
+            return state;
+        }
+        return this.isBalustrade()
+                ? this.withProfile(context.getLevel(), context.getClickedPos(), trim)
+                : ArchitraveConnections.updateProfile(
+                        this, context.getLevel(), context.getClickedPos(), trim);
     }
 
     @Override
@@ -67,8 +74,12 @@ public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> {
             return super.updateShape(state, level, ticks, pos, direction, neighborPos, neighbor, random);
         }
         var updated = this.withProfile(level, pos, trim);
-        if (updated != state && this.isBalustrade() && level instanceof ServerLevel server) {
-            this.scheduleDiagonalNeighbors(server, pos, trim);
+        if (updated != state && level instanceof ServerLevel server) {
+            if (this.isBalustrade()) {
+                this.scheduleDiagonalNeighbors(server, pos, trim);
+            } else {
+                ArchitraveConnections.scheduleNeighbors(server, pos);
+            }
         }
         return updated;
     }
@@ -143,24 +154,27 @@ public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> {
         return null;
     }
 
+    public ShapeOrientation orientationForPlacement(LevelReader level, BlockPos pos, ShapeOrientation fallback,
+                                                    BlockPos clickedNeighbor) {
+        return this.isBalustrade() ? fallback
+                : ArchitraveConnections.orientationForPlacement(level, pos, fallback, clickedNeighbor);
+    }
+
     private BlockState withProfile(LevelReader level, BlockPos pos, BlockStateShape state) {
+        if (!this.isBalustrade()) {
+            return ArchitraveConnections.updateProfile(this, level, pos, state);
+        }
         var frame = ShapeTransformationResolverPointedWithSpin.INSTANCE.resolve(state).asImmutable();
         var up = frame.transformDirection(Direction.UP);
         var connected = this.levelConnections(level, pos, frame, up);
-        if (!this.isBalustrade() && state.getValue(this.profileProperty()).bend != Bend.NONE
-                && ports(this.getGeometryShape(state)).stream()
-                .map(port -> port.transform(state.getTransform()))
-                .allMatch(connected::contains)) {
-            return state;
-        }
         var profile = this.levelProfile(frame, connected);
-        if (profile == Profile.STRAIGHT && this.isBalustrade()) {
+        if (profile == Profile.STRAIGHT) {
             profile = this.slopeProfile(level, pos, state, up, frame.transformDirection(Direction.EAST), connected);
         }
         return state.setValue(this.profileProperty(), profile);
     }
 
-    private Profile levelProfile(ITrans3Immutable frame, Set<Port> connected) {
+    Profile levelProfile(ITrans3Immutable frame, Set<Port> connected) {
         if (connected.isEmpty()) {
             return Profile.STRAIGHT;
         }
@@ -193,7 +207,7 @@ public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> {
         return choice;
     }
 
-    private Set<Port> levelConnections(LevelReader level, BlockPos pos, ITrans3Immutable frame, Direction up) {
+    Set<Port> levelConnections(LevelReader level, BlockPos pos, ITrans3Immutable frame, Direction up) {
         var connected = new HashSet<Port>();
         for (var localFace : List.of(Direction.WEST, Direction.EAST, Direction.NORTH, Direction.SOUTH)) {
             var face = frame.transformDirection(localFace);
@@ -303,7 +317,7 @@ public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> {
         return this.getShape() != EnumShape.ARCHITRAVE_SMART;
     }
 
-    private EnumProperty<Profile> profileProperty() {
+    EnumProperty<Profile> profileProperty() {
         return this.isBalustrade() ? RAIL_PROFILE : BEAM_PROFILE;
     }
 
@@ -319,7 +333,7 @@ public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> {
                 || shape == this.geometry(Profile.OUTER);
     }
 
-    private EnumShape geometry(Profile profile) {
+    EnumShape geometry(Profile profile) {
         if (profile == Profile.STRAIGHT) {
             return this.getShape().getDefaultGeometry();
         }
@@ -345,15 +359,19 @@ public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> {
         };
     }
 
-    private ITrans3Immutable turn(ITrans3Immutable frame, Profile profile) {
+    ITrans3Immutable turn(ITrans3Immutable frame, Profile profile) {
         var turns = profile.turns;
         if (this.getShape() == EnumShape.ARCHITRAVE_SMART && profile.bend == Bend.OUTER) {
             turns += 2;
         }
-        return turns == 0 ? frame : ITrans3.ofImmutable(frame.matrix().asMutable().mul(TURNS.get(turns)));
+        return turns == 0 ? frame : turnFrame(frame, turns);
     }
 
-    private static List<Port> ports(EnumShape shape) {
+    static ITrans3Immutable turnFrame(ITrans3 frame, int turns) {
+        return ITrans3.ofImmutable(frame.matrix().asMutable().mul(TURNS.get(turns)));
+    }
+
+    static List<Port> ports(EnumShape shape) {
         var layout = shape.getBalustradeLayout();
         if (layout != null) {
             return layout.ends().stream().map(end -> new Port(end.face(), end.edge())).toList();
@@ -368,7 +386,7 @@ public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> {
         };
     }
 
-    private record Port(Direction face, @Nullable Direction edge) {
+    record Port(Direction face, @Nullable Direction edge) {
         Port transform(ITrans3 frame) {
             return new Port(frame.transformDirection(this.face), this.edge == null ? null : frame.transformDirection(this.edge));
         }
@@ -381,7 +399,7 @@ public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> {
     private record RailFrame(BlockStateShape state, ITrans3Immutable frame, Direction up, Direction edge) {
     }
 
-    private enum Profile implements StringRepresentable {
+    enum Profile implements StringRepresentable {
         STRAIGHT(Bend.NONE, 0),
         INNER(Bend.INNER, 0),
         INNER_TURNED(Bend.INNER, 1),

@@ -97,6 +97,10 @@ public final class ShapePlacementLogicOnFace implements IShapePlacementLogic<Blo
         return along(normal, hit.basis().transformDirection(forward));
     }
 
+    public static ShapeOrientation forFrame(Direction west, Direction up) {
+        return encode(west, up);
+    }
+
     static ShapeOrientation along(Direction up, Direction forward) {
         return encode(cross(forward, up), up);
     }

@@ -38,7 +38,11 @@ public enum ShapePlacementLogicSmart implements IShapePlacementLogic<BlockArchit
                                                                Player player, BlockHitResult hit) {
             var up = mountingFace(block, level, player, hit);
             var uphill = ShapePlacementLogicOnFace.tangent(up, player);
-            return ShapePlacementLogicOnFace.along(up, ShapePlacementLogicOnFace.cross(uphill, up));
+            var fallback = ShapePlacementLogicOnFace.along(up, ShapePlacementLogicOnFace.cross(uphill, up));
+            if (!player.isSecondaryUseActive() && block instanceof BlockSmartTrim trim && !trim.isBalustrade()) {
+                return trim.orientationForPlacement(level, pos, fallback, hit.getBlockPos());
+            }
+            return fallback;
         }
     },
     BALUSTRADE {
