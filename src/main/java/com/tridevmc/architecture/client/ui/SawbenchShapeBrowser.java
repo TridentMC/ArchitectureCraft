@@ -10,6 +10,7 @@ import com.tridevmc.compound.ui.element.ISelection;
 import com.tridevmc.compound.ui.element.ItemDisplay;
 import com.tridevmc.compound.ui.element.Label;
 import com.tridevmc.compound.ui.element.ListView;
+import com.tridevmc.compound.ui.element.PrimitiveElement;
 import com.tridevmc.compound.ui.element.Row;
 import com.tridevmc.compound.ui.element.ScrollArea;
 import com.tridevmc.compound.ui.element.Sprite;
@@ -18,15 +19,26 @@ import com.tridevmc.compound.ui.element.Surface;
 import com.tridevmc.compound.ui.element.TextInput;
 import com.tridevmc.compound.ui.element.Tooltip;
 import com.tridevmc.compound.ui.layout.Alignment;
+import com.tridevmc.compound.ui.layout.Bounds;
+import com.tridevmc.compound.ui.layout.Constraints;
+import com.tridevmc.compound.ui.layout.LayoutProperties;
+import com.tridevmc.compound.ui.layout.Size;
 import com.tridevmc.compound.ui.scope.ICompositionScope;
+import com.tridevmc.compound.ui.screen.IScreenContext;
 import com.tridevmc.compound.ui.sprite.IScreenSprite;
+import com.tridevmc.compound.ui.state.State;
 
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
+
+import javax.annotation.Nonnull;
 
 import java.util.Arrays;
 import java.util.List;
@@ -39,6 +51,8 @@ final class SawbenchShapeBrowser {
     private static final IScreenSprite RECIPE_SLOT = IScreenSprite.of(
             Identifier.withDefaultNamespace("container/slot"));
 
+    private static final long SELECTION_FLASH_NANOS = 220_000_000L;
+
     private final ILazySource.Mutable<EnumShape, EnumShape> source =
             ILazySource.mutable(EnumShapeCategory.ALL.getShapes(), shape -> shape);
     private final ListView<EnumShapeCategory> categories = new ListView<>();
@@ -48,6 +62,8 @@ final class SawbenchShapeBrowser {
     private final Button clear = new Button(false);
     private final Function<EnumShape, ItemStack> preview;
     private EnumShapeCategory category = EnumShapeCategory.ALL;
+    private EnumShape flashedShape;
+    private long selectionFlashStart;
     private boolean syncingSelection;
 
     SawbenchShapeBrowser(Function<EnumShape, ItemStack> preview, Consumer<EnumShape> onSelection) {
@@ -60,7 +76,12 @@ final class SawbenchShapeBrowser {
         this.categories.setOnSelectionChanged(this::setCategory);
         this.selection.setOnSelectionChanged(shapes -> {
             if (!this.syncingSelection && !shapes.isEmpty()) {
-                onSelection.accept(shapes.getFirst());
+                var selected = shapes.getFirst();
+                this.flashedShape = selected;
+                this.selectionFlashStart = System.nanoTime();
+                Minecraft.getInstance().getSoundManager()
+                        .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                onSelection.accept(selected);
             }
         });
         this.search.setMaxLength(96)
@@ -106,16 +127,66 @@ final class SawbenchShapeBrowser {
     }
 
     private void composeShape(EnumShape shape, ICompositionScope scope) {
+        var hovered = State.of(false);
         var tooltip = new Tooltip(Component.translatable(shape.getLocalizationKey()));
         tooltip.setDelay(0);
         scope.e(tooltip, tooltipScope -> {
             tooltipScope.layout().fixedSize(SawbenchPanel.SLOT_SIZE, SawbenchPanel.SLOT_SIZE);
+            tooltipScope.onMouseEnter(() -> hovered.set(true));
+            tooltipScope.onMouseExit(() -> hovered.set(false));
             tooltipScope.fillSlot(Tooltip.CONTENT_SLOT, content -> content.e(new Stack(), tile -> {
                 tile.layout().fillMax().contentAlignment(Alignment.CENTER);
                 tile.e(new Sprite(RECIPE_SLOT), background -> background.layout().fillMax());
+                tile.e(new ShapeHighlight(shape, hovered), highlight -> highlight.layout().fillMax());
                 tile.e(new ItemDisplay(() -> this.preview.apply(shape)));
             }));
         });
+    }
+
+    private final class ShapeHighlight extends PrimitiveElement {
+        private final EnumShape shape;
+        private final State<Boolean> hovered;
+
+        private ShapeHighlight(EnumShape shape, State<Boolean> hovered) {
+            this.shape = shape;
+            this.hovered = hovered;
+        }
+
+        @Override
+        public boolean isHitTestable() {
+            return false;
+        }
+
+        @Override
+        public Size measure(Constraints constraints, LayoutProperties props, List<Size> children) {
+            return new Size(0, 0);
+        }
+
+        @Override
+        protected void drawElement(IScreenContext context, @Nonnull Bounds bounds) {
+            boolean selected = SawbenchShapeBrowser.this.selection.isSelected(this.shape);
+            boolean hover = this.hovered.get();
+            int x = bounds.x();
+            int y = bounds.y();
+            int width = bounds.width();
+            int height = bounds.height();
+            if (selected) {
+                context.drawRect(x, y, width, height, 0x44FFD54F);
+            }
+            if (hover) {
+                context.drawRect(x, y, width, height, selected ? 0x2EFFFFFF : 0x40FFFFFF);
+            }
+            long elapsed = System.nanoTime() - SawbenchShapeBrowser.this.selectionFlashStart;
+            if (SawbenchShapeBrowser.this.flashedShape == this.shape
+                    && elapsed >= 0 && elapsed < SELECTION_FLASH_NANOS) {
+                float remaining = 1.0F - (float) elapsed / SELECTION_FLASH_NANOS;
+                int alpha = (int) (0xB0 * remaining * remaining);
+                context.drawRect(x, y, width, height, (alpha << 24) | 0x00FFE9A8);
+            }
+            if (hover && !selected) {
+                context.drawRectOutline(x, y, width, height, 0x99FFFFFF, 1);
+            }
+        }
     }
 
     private void setCategory(EnumShapeCategory category) {
