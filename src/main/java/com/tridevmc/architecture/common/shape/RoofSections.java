@@ -11,7 +11,9 @@ import com.tridevmc.architecture.core.physics.AABB;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class RoofSections {
@@ -24,19 +26,23 @@ public final class RoofSections {
     private final IMesh<String, PolygonData> mesh;
     private final Voxelizer selection;
     private final ImmutableList<AABB> collision;
+    private final Set<Direction> joinedSides;
 
     private RoofSections(Layout layout) {
         var names = ImmutableList.<String>builder().add("bottom");
         var shape = layout.shape();
+        var joined = EnumSet.noneOf(Direction.class);
         for (var side : SIDES) {
             var edge = edge(shape, side);
             if (edge == Edge.LOW || edge == Edge.HIGH) {
                 if ((layout.joins() & bit(shape, side)) != 0) {
                     edge = edge == Edge.LOW ? Edge.RIDGE : Edge.VALLEY;
+                    joined.add(side);
                 }
             }
             names.add(side.getName() + "." + edge.name().toLowerCase(java.util.Locale.ROOT));
         }
+        this.joinedSides = Set.copyOf(joined);
         this.model = new ShapeMeshes.MultipartModel(LIBRARY, names.build());
         var builder = new Mesh.Builder<String, PolygonData>(shape.getName() + "_joins_" + layout.joins());
         this.model.parts().forEach(name -> builder.addPart(LIBRARY.getPart(name)));
@@ -91,6 +97,10 @@ public final class RoofSections {
 
     public ShapeMeshes.MultipartModel model() {
         return this.model;
+    }
+
+    public Set<Direction> joinedSides() {
+        return this.joinedSides;
     }
 
     public IMesh<String, PolygonData> mesh() {

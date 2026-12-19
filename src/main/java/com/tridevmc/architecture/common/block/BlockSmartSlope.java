@@ -25,7 +25,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
-public class BlockSmartSlope extends BlockShape<BlockSmartSlope> {
+public class BlockSmartSlope extends BlockShape<BlockSmartSlope> implements IShapeConnections {
     private static final EnumProperty<Profile> PROFILE = EnumProperty.create("profile", Profile.class);
     private static final IMatrix4Immutable TURN = IMatrix4Immutable.ofRotationXYZ(0.5, 0.5, 0.5, 0, 90, 0);
 
@@ -84,6 +84,14 @@ public class BlockSmartSlope extends BlockShape<BlockSmartSlope> {
         var transform = super.getTransformForState(state);
         return this.hasCorners() && state.getValue(PROFILE).turn
                 ? ITrans3.ofImmutable(transform.matrix().asMutable().mul(TURN)) : transform;
+    }
+
+    @Override
+    public List<IShapeConnections.Link> connections(LevelReader level, BlockPos pos, BlockStateShape state) {
+        if (this.getShape() != EnumShape.ROOF && this.getShape() != EnumShape.STAIRS_SMART) {
+            return List.of();
+        }
+        return SlopeConnectionLinks.links(this, level, pos, state);
     }
 
     public BlockState resolve(BlockGetter level, BlockPos pos, BlockStateShape state) {

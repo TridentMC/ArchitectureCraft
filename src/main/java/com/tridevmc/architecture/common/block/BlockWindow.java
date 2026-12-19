@@ -13,6 +13,7 @@ import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationProper
 import com.tridevmc.architecture.core.math.ITrans3;
 import com.tridevmc.architecture.core.model.mesh.IPart;
 import com.tridevmc.architecture.core.model.mesh.PolygonData;
+import com.tridevmc.architecture.core.model.voxelize.IVoxelizer;
 import com.tridevmc.architecture.core.physics.AABB;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
@@ -26,6 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.StainedGlassPaneBlock;
@@ -39,10 +41,13 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
-public class BlockWindow extends BlockShape<BlockWindow> {
+public class BlockWindow extends BlockShape<BlockWindow> implements IShapeConnections {
 
     public static final BooleanProperty GLAZED = BooleanProperty.create("glazed");
     private static final ImmutableList<String> FRAME_PARTS = ImmutableList.of(
@@ -163,6 +168,24 @@ public class BlockWindow extends BlockShape<BlockWindow> {
         }
         var bounds = this.connectedBounds(level, pos, shapeState);
         return bounds == null ? super.getCollisionShape(state, level, pos, context) : bounds.collision();
+    }
+
+    @Override
+    public List<IShapeConnections.Link> connections(LevelReader level, BlockPos pos, BlockStateShape state) {
+        var links = new ArrayList<IShapeConnections.Link>();
+        for (var direction : Direction.values()) {
+            if (WindowConnections.connected(level, pos, state, direction) != null) {
+                links.add(new IShapeConnections.Link(pos.relative(direction),
+                        IShapeConnections.EnumConnectionKind.CONNECTED));
+            }
+        }
+        return links;
+    }
+
+    @Override
+    public Optional<IVoxelizer> getDebugVoxelizer(BlockStateShape state) {
+        // Window bounds come from the connected part list, not the geometry voxelizer.
+        return Optional.empty();
     }
 
     protected @Nullable Bounds connectedBounds(BlockGetter level, BlockPos pos, BlockStateShape shapeState) {

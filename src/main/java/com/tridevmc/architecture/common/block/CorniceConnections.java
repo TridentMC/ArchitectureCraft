@@ -9,6 +9,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.LevelReader;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+
 final class CorniceConnections {
     private CorniceConnections() {
     }
@@ -29,8 +32,8 @@ final class CorniceConnections {
         if (continuesLevelRun(level, pos, outward, up, south)) {
             return Profile.FLAT;
         }
-        var northJoin = connection(level, pos, outward, south.getOpposite(), up);
-        var southJoin = connection(level, pos, outward, south, up);
+        var northJoin = stepOf(connection(level, pos, outward, south.getOpposite(), up));
+        var southJoin = stepOf(connection(level, pos, outward, south, up));
         return switch (northJoin) {
             case LOWER -> southJoin == Step.LOWER ? Profile.RIDGE : Profile.RISING_SOUTH;
             case HIGHER -> switch (southJoin) {
@@ -46,13 +49,47 @@ final class CorniceConnections {
         };
     }
 
-    private static Step connection(LevelReader level, BlockPos pos, Direction outward, Direction side, Direction up) {
+    private static Step stepOf(Join join) {
+        return join instanceof Join.At at ? at.step() : Step.NONE;
+    }
+
+    static List<IShapeConnections.Link> connections(LevelReader level, BlockPos pos, BlockStateShape state) {
+        var frame = state.getTransform();
+        var outward = frame.transformDirection(Direction.WEST);
+        var south = frame.transformDirection(Direction.SOUTH);
+        var up = frame.transformDirection(Direction.UP);
+        var links = new ArrayList<IShapeConnections.Link>();
+        if (continuesLevelRun(level, pos, outward, up, south)) {
+            addLevelLink(links, level, pos.relative(south), outward, up);
+            addLevelLink(links, level, pos.relative(south.getOpposite()), outward, up);
+            return List.copyOf(links);
+        }
+        addJoinLink(links, connection(level, pos, outward, south.getOpposite(), up));
+        addJoinLink(links, connection(level, pos, outward, south, up));
+        return List.copyOf(links);
+    }
+
+    private static void addLevelLink(List<IShapeConnections.Link> links, LevelReader level, BlockPos pos,
+                                     Direction outward, Direction up) {
+        if (isLevelTrim(mountedCornice(level, pos, outward, up))) {
+            links.add(new IShapeConnections.Link(pos, IShapeConnections.EnumConnectionKind.CONNECTED));
+        }
+    }
+
+    private static void addJoinLink(List<IShapeConnections.Link> links, Join join) {
+        if (join instanceof Join.At at) {
+            var kind = at.step() == Step.HIGHER ? IShapeConnections.EnumConnectionKind.HIGHER : IShapeConnections.EnumConnectionKind.LOWER;
+            links.add(new IShapeConnections.Link(at.pos(), kind));
+        }
+    }
+
+    private static Join connection(LevelReader level, BlockPos pos, Direction outward, Direction side, Direction up) {
         var higherPos = pos.relative(side).relative(up);
         var lowerPos = pos.relative(side).relative(up.getOpposite());
         var higher = accepts(level, higherPos, outward, up, side.getOpposite(), Step.LOWER);
         var lower = accepts(level, lowerPos, outward, up, side.getOpposite(), Step.HIGHER);
         if (higher == lower) {
-            return Step.NONE;
+            return Join.NONE;
         }
         var neighborPos = higher ? higherPos : lowerPos;
         var step = higher ? Step.HIGHER : Step.LOWER;
@@ -61,10 +98,10 @@ final class CorniceConnections {
             // If the other piece has two possible joins on this side, leave both disconnected.
             var other = neighborPos.relative(side.getOpposite()).relative(higher ? up : up.getOpposite());
             if (accepts(level, other, outward, up, side, step == Step.HIGHER ? Step.LOWER : Step.HIGHER)) {
-                return Step.NONE;
+                return Join.NONE;
             }
         }
-        return step;
+        return new Join.At(step, neighborPos);
     }
 
     private static boolean accepts(LevelReader level, BlockPos pos, Direction outward, Direction up,
@@ -123,6 +160,16 @@ final class CorniceConnections {
     private static void scheduleAt(ServerLevel level, BlockPos pos) {
         if (level.hasChunkAt(pos) && level.getBlockState(pos).getBlock() instanceof BlockSmartCornice cornice) {
             level.scheduleTick(pos, cornice, 1);
+        }
+    }
+
+    private sealed interface Join {
+        Join NONE = new None();
+
+        record None() implements Join {
+        }
+
+        record At(Step step, BlockPos pos) implements Join {
         }
     }
 

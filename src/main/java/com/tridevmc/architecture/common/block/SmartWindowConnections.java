@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
@@ -68,6 +69,18 @@ final class SmartWindowConnections {
             }
         }
         return matches;
+    }
+
+    static List<IShapeConnections.Link> supportLinks(BlockGetter level, BlockPos pos, BlockStateShape state) {
+        var transform = state.getTransform();
+        var links = new ArrayList<IShapeConnections.Link>();
+        connections(level, pos, state).forEach((side, connection) -> {
+            if (connection == Connection.SOLID) {
+                links.add(new IShapeConnections.Link(pos.relative(transform.transformDirection(side)),
+                        IShapeConnections.EnumConnectionKind.SUPPORT));
+            }
+        });
+        return List.copyOf(links);
     }
 
     private static Set<Direction> resolveArms(BlockGetter level, BlockPos pos, BlockStateShape state,
@@ -162,9 +175,27 @@ final class SmartWindowConnections {
                     parts.add("glass." + name + ".end");
                 }
                 for (var height : HEIGHTS) {
-                    if (!glazedStacked.getOrDefault(height, Set.of()).contains(side)) {
+                    // Only cap pane edges where a rail was removed for a connected neighbour and it is not glazed.
+                    if (stacked.getOrDefault(height, Set.of()).contains(side)
+                            && !glazedStacked.getOrDefault(height, Set.of()).contains(side)) {
                         parts.add("glass." + name + "." + height.getName());
                     }
+                }
+            }
+        }
+        if (glazed && !post) {
+            var eastWest = arms.contains(Direction.EAST) && arms.contains(Direction.WEST);
+            var northSouth = arms.contains(Direction.NORTH) && arms.contains(Direction.SOUTH);
+            for (var height : HEIGHTS) {
+                var joined = stacked.getOrDefault(height, Set.of());
+                var glazedJoined = glazedStacked.getOrDefault(height, Set.of());
+                if (eastWest && joined.contains(Direction.EAST) && joined.contains(Direction.WEST)
+                        && (!glazedJoined.contains(Direction.EAST) || !glazedJoined.contains(Direction.WEST))) {
+                    parts.add("glass.center.ew." + height.getName());
+                }
+                if (northSouth && joined.contains(Direction.NORTH) && joined.contains(Direction.SOUTH)
+                        && (!glazedJoined.contains(Direction.NORTH) || !glazedJoined.contains(Direction.SOUTH))) {
+                    parts.add("glass.center.ns." + height.getName());
                 }
             }
         }

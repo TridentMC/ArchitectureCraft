@@ -11,7 +11,9 @@ import com.tridevmc.architecture.core.physics.AABB;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -28,6 +30,7 @@ public class Voxelizer implements IVoxelizer {
     private final IVector3i min, max;
     private final boolean[][][] voxels;
     private CompletableFuture<ImmutableList<AABB>> simplifiedVoxelsFuture;
+    private volatile ImmutableList<AABB> occupiedVoxelBoxes;
 
     /**
      * Creates a new voxelizer for the given mesh.
@@ -134,6 +137,54 @@ public class Voxelizer implements IVoxelizer {
         return this.simplifiedVoxelsFuture;
     }
 
+    @Override
+    public ImmutableList<AABB> occupiedVoxelBoxes() {
+        var cached = this.occupiedVoxelBoxes;
+        if (cached != null) {
+            return cached;
+        }
+        if (this.simplifiedVoxelsFuture == null) {
+            this.voxelize();
+        }
+        if (!this.simplifiedVoxelsFuture.isDone()) {
+            return ImmutableList.of();
+        }
+        if (this.simplifiedVoxelsFuture.isCompletedExceptionally()) {
+            try {
+                this.simplifiedVoxelsFuture.join();
+            } catch (CompletionException | CancellationException e) {
+                ArchitectureLog.error("Failed to collect occupied voxels for mesh {}", this.mesh.getName(), e);
+            }
+            this.occupiedVoxelBoxes = ImmutableList.of();
+            return this.occupiedVoxelBoxes;
+        }
+        var builder = ImmutableList.<AABB>builder();
+        for (var x = 0; x < this.voxels.length; x++) {
+            for (var y = 0; y < this.voxels[x].length; y++) {
+                for (var z = 0; z < this.voxels[x][y].length; z++) {
+                    if (this.voxels[x][y][z] && isSurfaceCell(this.voxels, x, y, z)) {
+                        builder.add(this.getBoxForOffset(this.min.x() + x, this.min.y() + y, this.min.z() + z));
+                    }
+                }
+            }
+        }
+        cached = builder.build();
+        this.occupiedVoxelBoxes = cached;
+        return cached;
+    }
+
+    static boolean isSurfaceCell(boolean[][][] occupied, int x, int y, int z) {
+        return isEmpty(occupied, x - 1, y, z) || isEmpty(occupied, x + 1, y, z)
+                || isEmpty(occupied, x, y - 1, z) || isEmpty(occupied, x, y + 1, z)
+                || isEmpty(occupied, x, y, z - 1) || isEmpty(occupied, x, y, z + 1);
+    }
+
+    private static boolean isEmpty(boolean[][][] occupied, int x, int y, int z) {
+        return x < 0 || y < 0 || z < 0
+                || x >= occupied.length || y >= occupied[x].length || z >= occupied[x][y].length
+                || !occupied[x][y][z];
+    }
+
     private Stream<AABB> compressVoxels(AABB[][][] grid) {
         var xSize = grid.length;
         var ySize = grid[0].length;
@@ -155,8 +206,8 @@ public class Voxelizer implements IVoxelizer {
         out.addAll(Lists.newArrayList(compressedPlanes));
 
         ArchitectureLog.debug("Compressed {} voxels into {} ({}% reduction)",
-                this.occupiedVoxels(), out.size(),
-                100D - Math.round(((double) out.size() / (double) this.occupiedVoxels()) * 10000D) / 100D);
+                this.occupiedVoxelCount(), out.size(),
+                100D - Math.round(((double) out.size() / (double) this.occupiedVoxelCount()) * 10000D) / 100D);
         return out.stream();
     }
 
@@ -258,7 +309,7 @@ public class Voxelizer implements IVoxelizer {
         return this.voxels.length * this.voxels[0].length * this.voxels[0][0].length;
     }
 
-    private int occupiedVoxels() {
+    private int occupiedVoxelCount() {
         int count = 0;
         for (var x = 0; x < this.voxels.length; x++) {
             for (var y = 0; y < this.voxels[x].length; y++) {

@@ -24,13 +24,15 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 
-public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> {
+public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> implements IShapeConnections {
     private static final EnumProperty<Profile> RAIL_PROFILE = EnumProperty.create("profile", Profile.class);
     private static final EnumProperty<Profile> BEAM_PROFILE = EnumProperty.create("profile", Profile.class,
             profile -> profile.layout == null && !profile.isSlope());
@@ -225,6 +227,33 @@ public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> {
         return connected;
     }
 
+    @Override
+    public List<IShapeConnections.Link> connections(LevelReader level, BlockPos pos, BlockStateShape state) {
+        var links = new ArrayList<IShapeConnections.Link>();
+        var frame = ShapeTransformationResolverPointedWithSpin.INSTANCE.resolve(state).asImmutable();
+        var up = frame.transformDirection(Direction.UP);
+        var connected = this.levelConnections(level, pos, frame, up);
+        for (var port : connected) {
+            links.add(new IShapeConnections.Link(pos.relative(port.face()), IShapeConnections.EnumConnectionKind.CONNECTED));
+        }
+        if (!this.isBalustrade() || this.levelProfile(frame, connected) != Profile.STRAIGHT) {
+            return links;
+        }
+        var east = frame.transformDirection(Direction.EAST);
+        var west = east.getOpposite();
+        var down = up.getOpposite();
+        var rail = new RailFrame(state, frame, up, frame.transformDirection(Direction.SOUTH));
+        this.stepTarget(level, pos, rail, east, up, connected)
+                .ifPresent(target -> links.add(new IShapeConnections.Link(target, IShapeConnections.EnumConnectionKind.HIGHER)));
+        this.stepTarget(level, pos, rail, west, down, connected)
+                .ifPresent(target -> links.add(new IShapeConnections.Link(target, IShapeConnections.EnumConnectionKind.LOWER)));
+        this.stepTarget(level, pos, rail, west, up, connected)
+                .ifPresent(target -> links.add(new IShapeConnections.Link(target, IShapeConnections.EnumConnectionKind.HIGHER)));
+        this.stepTarget(level, pos, rail, east, down, connected)
+                .ifPresent(target -> links.add(new IShapeConnections.Link(target, IShapeConnections.EnumConnectionKind.LOWER)));
+        return links;
+    }
+
     private Profile slopeProfile(LevelReader level, BlockPos pos, BlockStateShape state, Direction up,
                                  Direction east, Set<Port> connected) {
         var west = east.getOpposite();
@@ -232,10 +261,10 @@ public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> {
         var frame = ShapeTransformationResolverPointedWithSpin.INSTANCE.resolve(state).asImmutable();
         var edge = frame.transformDirection(Direction.SOUTH);
         var rail = new RailFrame(state, frame, up, edge);
-        boolean eastHigher = this.hasStep(level, pos, rail, east, up, connected);
-        boolean westLower = this.hasStep(level, pos, rail, west, down, connected);
-        boolean westHigher = this.hasStep(level, pos, rail, west, up, connected);
-        boolean eastLower = this.hasStep(level, pos, rail, east, down, connected);
+        boolean eastHigher = this.stepTarget(level, pos, rail, east, up, connected).isPresent();
+        boolean westLower = this.stepTarget(level, pos, rail, west, down, connected).isPresent();
+        boolean westHigher = this.stepTarget(level, pos, rail, west, up, connected).isPresent();
+        boolean eastLower = this.stepTarget(level, pos, rail, east, down, connected).isPresent();
         if ((eastHigher || westLower) == (westHigher || eastLower)) {
             return Profile.STRAIGHT;
         }
@@ -245,15 +274,16 @@ public final class BlockSmartTrim extends BlockShape<BlockSmartTrim> {
         return westHigher ? (eastLower ? Profile.RISING_WEST : Profile.BOTTOM_WEST) : Profile.TOP_WEST;
     }
 
-    private boolean hasStep(LevelReader level, BlockPos pos, RailFrame rail, Direction run, Direction height,
-                            Set<Port> connected) {
+    private Optional<BlockPos> stepTarget(LevelReader level, BlockPos pos, RailFrame rail, Direction run, Direction height,
+                                          Set<Port> connected) {
         var otherConnections = this.stepConnections(level, pos, rail, run, height, connected);
         if (otherConnections == null) {
-            return false;
+            return Optional.empty();
         }
         var target = pos.relative(run).relative(height);
         return this.stepConnections(level, target, rail, run, height.getOpposite(), otherConnections) == null
-                && this.stepConnections(level, target, rail, run.getOpposite(), height, otherConnections) == null;
+                && this.stepConnections(level, target, rail, run.getOpposite(), height, otherConnections) == null
+                ? Optional.of(target) : Optional.empty();
     }
 
     private @Nullable Set<Port> stepConnections(LevelReader level, BlockPos pos, RailFrame rail,

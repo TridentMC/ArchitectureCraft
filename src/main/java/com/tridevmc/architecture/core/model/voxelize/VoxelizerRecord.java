@@ -108,6 +108,51 @@ public record VoxelizerRecord(ImmutableList<AABB> simplifiedVoxels, int blockRes
 
     public IVoxelizer asVoxelizerForMesh(IMesh<?, ? extends IPolygonData<?>> mesh) {
         return new IVoxelizer() {
+            private volatile CompletableFuture<ImmutableList<AABB>> occupiedVoxelBoxes;
+
+            @Override
+            public ImmutableList<AABB> occupiedVoxelBoxes() {
+                var future = this.occupiedVoxelBoxes;
+                if (future == null) {
+                    // Cache files written before the grid was kept have no usable cell data, so rebuild from the mesh.
+                    future = CompletableFuture.supplyAsync(this::computeOccupiedVoxelBoxes)
+                            .exceptionally(error -> {
+                                ArchitectureLog.error("Failed to rebuild voxel cells for {}", this.getMesh().getName(), error);
+                                return ImmutableList.of();
+                            });
+                    this.occupiedVoxelBoxes = future;
+                }
+                return future.getNow(ImmutableList.of());
+            }
+
+            private ImmutableList<AABB> computeOccupiedVoxelBoxes() {
+                var min = VoxelizerRecord.this.min;
+                var max = VoxelizerRecord.this.max;
+                var sizeX = max.x() - min.x() + 1;
+                var sizeY = max.y() - min.y() + 1;
+                var sizeZ = max.z() - min.z() + 1;
+                var occupied = new boolean[sizeX][sizeY][sizeZ];
+                for (var x = 0; x < sizeX; x++) {
+                    for (var y = 0; y < sizeY; y++) {
+                        for (var z = 0; z < sizeZ; z++) {
+                            var box = this.getBoxForOffset(min.x() + x, min.y() + y, min.z() + z);
+                            occupied[x][y][z] = this.isBoxValidVoxel(box);
+                        }
+                    }
+                }
+                var builder = ImmutableList.<AABB>builder();
+                for (var x = 0; x < sizeX; x++) {
+                    for (var y = 0; y < sizeY; y++) {
+                        for (var z = 0; z < sizeZ; z++) {
+                            if (occupied[x][y][z] && Voxelizer.isSurfaceCell(occupied, x, y, z)) {
+                                builder.add(this.getBoxForOffset(min.x() + x, min.y() + y, min.z() + z));
+                            }
+                        }
+                    }
+                }
+                return builder.build();
+            }
+
 
             @Override
             public ImmutableList<AABB> voxelizeNow() {

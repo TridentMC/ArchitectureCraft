@@ -18,6 +18,28 @@ public interface IVoxelizer {
 
     CompletableFuture<ImmutableList<AABB>> voxelize();
 
+    /**
+     * Returns occupied cells of the voxel grid as boxes in mesh space, before any block transform.
+     * Implementations may omit fully enclosed interior cells and may return an empty list until
+     * voxelization has completed.
+     */
+    default ImmutableList<AABB> occupiedVoxelBoxes() {
+        var builder = ImmutableList.<AABB>builder();
+        var min = this.getMin();
+        var max = this.getMax();
+        for (var x = min.x(); x <= max.x(); x++) {
+            for (var y = min.y(); y <= max.y(); y++) {
+                for (var z = min.z(); z <= max.z(); z++) {
+                    var box = this.getBoxForOffset(x, y, z);
+                    if (this.isBoxValidVoxel(box)) {
+                        builder.add(box);
+                    }
+                }
+            }
+        }
+        return builder.build();
+    }
+
     default AABB getBoxForOffset(int x, int y, int z) {
         var resolution = this.getResolution();
         double bX = x * resolution;

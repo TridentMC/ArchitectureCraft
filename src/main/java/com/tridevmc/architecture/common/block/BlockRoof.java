@@ -8,10 +8,12 @@ import com.tridevmc.architecture.common.shape.RoofSections;
 import com.tridevmc.architecture.common.shape.RoofSections.Edge;
 import com.tridevmc.architecture.core.model.mesh.IMesh;
 import com.tridevmc.architecture.core.model.mesh.PolygonData;
+import com.tridevmc.architecture.core.model.voxelize.IVoxelizer;
 import com.tridevmc.architecture.core.physics.AABB;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -19,6 +21,9 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 public class BlockRoof extends BlockSmartSlope {
@@ -73,6 +78,28 @@ public class BlockRoof extends BlockSmartSlope {
             }
         }
         return roof.setValue(this.joins(), joins);
+    }
+
+    @Override
+    public List<IShapeConnections.Link> connections(LevelReader level, BlockPos pos, BlockStateShape state) {
+        var links = new ArrayList<IShapeConnections.Link>(super.connections(level, pos, state));
+        var sections = this.sections(state);
+        if (sections != null) {
+            var transform = state.getTransform();
+            for (var side : sections.joinedSides()) {
+                var neighbor = pos.relative(transform.transformDirection(side));
+                if (level.hasChunkAt(neighbor)) {
+                    links.add(new IShapeConnections.Link(neighbor, IShapeConnections.EnumConnectionKind.CONNECTED));
+                }
+            }
+        }
+        return links;
+    }
+
+    @Override
+    public Optional<IVoxelizer> getDebugVoxelizer(BlockStateShape state) {
+        var sections = this.sections(state);
+        return sections != null ? Optional.of(sections.selection()) : super.getDebugVoxelizer(state);
     }
 
     public @Nullable RoofSections sections(BlockStateShape state) {

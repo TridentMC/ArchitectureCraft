@@ -149,6 +149,10 @@ public class BlockShape<T extends BlockShape<T>> extends BlockArchitecture imple
         return this.shape;
     }
 
+    public Optional<IVoxelizer> getDebugVoxelizer(BlockStateShape state) {
+        return Optional.ofNullable(this.getGeometryShape(state).getVoxelizer());
+    }
+
     public List<EnumShape> getProfileGeometries() {
         return List.of();
     }

@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -16,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 import java.util.List;
 
-public final class BlockSmartCornice extends BlockShape<BlockSmartCornice> {
+public final class BlockSmartCornice extends BlockShape<BlockSmartCornice> implements IShapeConnections {
     private static final EnumProperty<Profile> PROFILE = EnumProperty.create("profile", Profile.class);
 
     public BlockSmartCornice() {
@@ -55,6 +56,11 @@ public final class BlockSmartCornice extends BlockShape<BlockSmartCornice> {
     @Override
     public List<EnumShape> getProfileGeometries() {
         return Arrays.stream(Profile.values()).map(profile -> profile.mesh).toList();
+    }
+
+    @Override
+    public List<IShapeConnections.Link> connections(LevelReader level, BlockPos pos, BlockStateShape state) {
+        return CorniceConnections.connections(level, pos, state);
     }
 
     enum Profile implements StringRepresentable {

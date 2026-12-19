@@ -26,6 +26,7 @@ package com.tridevmc.architecture.client.proxy;
 
 import com.tridevmc.architecture.client.ArchitectureConfig;
 import com.tridevmc.architecture.client.debug.ArchitectureDebugEventListeners;
+import com.tridevmc.architecture.client.debug.ArchitectureDebugOptions;
 import com.tridevmc.architecture.client.render.ShapeBreakParticles;
 import com.tridevmc.architecture.client.render.ShapeOutline;
 import com.tridevmc.architecture.client.render.ShapeSectionRenderer;
@@ -45,6 +46,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.client.event.RegisterBlockStateModels;
+import net.neoforged.neoforge.client.event.RegisterDebugEntriesEvent;
 import net.neoforged.neoforge.client.event.RegisterItemModelsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
@@ -67,8 +69,14 @@ public class ClientProxy extends CommonProxy {
         super.setup(e);
         NeoForge.EVENT_BUS.addListener(ShapeOutline::extract);
         NeoForge.EVENT_BUS.addListener(ShapeSectionRenderer::addGeometry);
+        NeoForge.EVENT_BUS.register(ArchitectureDebugOptions.class);
         if (!FMLEnvironment.isProduction())
             NeoForge.EVENT_BUS.register(ArchitectureDebugEventListeners.class);
+    }
+
+    @SubscribeEvent
+    public void onRegisterDebugEntries(RegisterDebugEntriesEvent event) {
+        ArchitectureDebugOptions.register(event);
     }
 
     @SubscribeEvent
