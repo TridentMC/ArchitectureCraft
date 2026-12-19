@@ -21,7 +21,8 @@ record BakedShapePart(IBakedQuadContainer quads, Material.Baked particleMaterial
 
     @Override
     public boolean useAmbientOcclusion() {
-        return true;
+        var quads = this.quads.allQuads();
+        return quads.isEmpty() || quads.getFirst().materialInfo().ambientOcclusion();
     }
 
     @Override
