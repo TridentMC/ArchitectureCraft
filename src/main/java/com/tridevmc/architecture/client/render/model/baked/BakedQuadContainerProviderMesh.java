@@ -134,6 +134,12 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
 
     private static Direction shadeOverride(IPolygonData<?> polygonData, IPolygon<?> polygon) {
         Direction face = polygonData.face().toDirection();
+        // Only sloped faces with an up/down face direction need the override. Axis-aligned faces already
+        // shade by their face direction, and other override directions collide in NeoForge's
+        // FullFaceCalculator cache bitmask (an int bitmask used for 84 direction/shade variants).
+        if (face.getAxis() != Direction.Axis.Y) {
+            return null;
+        }
         var normal = polygon.getVertex(0);
         float nx = (float) normal.getNormalX();
         float ny = (float) normal.getNormalY();
@@ -141,6 +147,10 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
         // Keep smooth shading for curved surfaces; only cardinal and 45-degree planar faces
         // (roof slopes, wedges) should use their authored face brightness like vanilla blocks.
         if (!isCardinalOrDiagonal(nx) || !isCardinalOrDiagonal(ny) || !isCardinalOrDiagonal(nz)) {
+            return null;
+        }
+        // Cardinal up/down faces are already axis-aligned; skip the redundant override.
+        if (Math.abs(Math.abs(ny) - 1F) < 1.0E-3F) {
             return null;
         }
         float dot = nx * face.getStepX() + ny * face.getStepY() + nz * face.getStepZ();
