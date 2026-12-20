@@ -79,14 +79,15 @@ public final class ShapeSectionRenderer {
                 var quads = part.getQuads(direction);
                 if (!quads.isEmpty() && Block.shouldRenderFace(level, pos, state,
                         level.getBlockState(pos.relative(direction)), direction)) {
-                    this.emit(pos, state, quads, smoothLighting);
+                    this.emit(pos, state, quads, smoothLighting, direction);
                 }
             }
-            this.emit(pos, state, part.getQuads(null), smoothLighting);
+            this.emit(pos, state, part.getQuads(null), smoothLighting, null);
         }
     }
 
-    private void emit(BlockPos pos, BlockStateShape state, List<BakedQuad> quads, boolean smoothLighting) {
+    private void emit(BlockPos pos, BlockStateShape state, List<BakedQuad> quads, boolean smoothLighting,
+                      Direction culledFace) {
         var level = this.context.getRegion();
         int x = SectionPos.sectionRelative(pos.getX());
         int y = SectionPos.sectionRelative(pos.getY());
@@ -96,7 +97,11 @@ public final class ShapeSectionRenderer {
             if (smoothLighting && material.ambientOcclusion()) {
                 this.lighter.prepareQuadAmbientOcclusion(level, state, pos, quad, this.instance);
             } else {
-                this.lighter.prepareQuadFlat(level, state, pos, -1, quad, this.instance);
+                // Match vanilla flat lighting: culled direction quads sample the neighbor and use their face shade.
+                int lightCoords = !smoothLighting && culledFace != null
+                        ? this.lighter.getLightCoords(state, level, pos.relative(culledFace))
+                        : -1;
+                this.lighter.prepareQuadFlat(level, state, pos, lightCoords, quad, this.instance);
             }
             if (material.isTinted()) {
                 var tint = Minecraft.getInstance().getBlockColors().getTintSource(state, material.tintIndex());

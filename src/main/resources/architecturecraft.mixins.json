@@ -3,6 +3,9 @@
   "minVersion": "0.8",
   "package": "com.tridevmc.architecture.common.mixin",
   "compatibilityLevel": "JAVA_25",
+  "client": [
+    "ModelBlockRendererMixin"
+  ],
   "mixins": [
     "ChunkAccessMixin",
     "ChunkSkyLightSourcesMixin",

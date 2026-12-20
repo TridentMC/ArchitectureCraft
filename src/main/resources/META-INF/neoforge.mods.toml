@@ -25,3 +25,6 @@ side = "BOTH"
 
 [[mixins]]
 config = "architecturecraft.mixins.json"
+
+[[mixins]]
+config = "architecturecraft.sodium.mixins.json"

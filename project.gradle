@@ -23,8 +23,10 @@ ext {
 
 if (!ext.early) {
     repositories {
+        maven { url = 'https://maven.caffeinemc.net/releases' }
     }
 
     dependencies {
+        compileOnly 'net.caffeinemc:sodium-neoforge-mod:0.9.4+mc26.3'
     }
 }

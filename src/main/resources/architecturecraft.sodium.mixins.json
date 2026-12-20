@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.tridevmc.architecture.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "SodiumSmoothLightPipelineMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
