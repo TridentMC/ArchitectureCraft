@@ -68,6 +68,8 @@ final class SawbenchShapeBrowser {
 
     SawbenchShapeBrowser(Function<EnumShape, ItemStack> preview, Consumer<EnumShape> onSelection) {
         this.preview = preview;
+        // The creative-inventory scrollbar sits flush against the last column with no reserved gutter.
+        this.shapeScroll.scrollbarStyle(ScrollArea.ScrollbarStyle.GRIPPY).scrollbarPadding(0);
         this.categories.setItems(List.of(EnumShapeCategory.values()));
         this.categories.setDisplayTextProvider(value ->
                 Component.translatable(value.getTranslationKey()).getString());
@@ -119,9 +121,13 @@ final class SawbenchShapeBrowser {
                     empty -> empty.layout().fillMaxWidth().margin(3));
             shapes.e(this.shapeScroll, scroll -> {
                 scroll.layout().fillMax();
-                scroll.fillSlot(ScrollArea.CONTENT_SLOT, content ->
-                        content.e(ILazyCollection.grid(this.source, GRID_COLUMNS, SawbenchPanel.SLOT_SIZE,
-                                SawbenchPanel.SLOT_SIZE, 0, this::composeShape).selection(this.selection)));
+                scroll.fillSlot(ScrollArea.CONTENT_SLOT, content -> {
+                    // The default white outline vanishes into the slot's white bottom/right border.
+                    var grid = ILazyCollection.grid(this.source, GRID_COLUMNS, SawbenchPanel.SLOT_SIZE,
+                            SawbenchPanel.SLOT_SIZE, 0, this::composeShape).selection(this.selection);
+                    grid.selectionOutline(0xFFFFD54F, 0xFF808080);
+                    content.e(grid);
+                });
             });
         });
     }

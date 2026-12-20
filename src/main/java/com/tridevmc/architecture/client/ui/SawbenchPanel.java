@@ -32,7 +32,8 @@ final class SawbenchPanel {
     private static final int PANEL_PADDING = 6;
     private static final int COLUMN_GAP = 8;
     private static final int CATEGORY_WIDTH = 92;
-    private static final int CUTTING_WIDTH = 84;
+    // Sizes the body to 8x18px slots plus the 14px scrollbar, leaving no gap before the scrollbar.
+    private static final int CUTTING_WIDTH = 88;
     private static final int INVENTORY_COLUMNS = 9;
     private static final int INVENTORY_WIDTH = INVENTORY_COLUMNS * SLOT_SIZE;
     private static final int PANEL_WIDTH = 2 * PANEL_PADDING + CUTTING_WIDTH + COLUMN_GAP + INVENTORY_WIDTH;
