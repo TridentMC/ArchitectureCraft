@@ -18,7 +18,7 @@ public enum EnumBlockFaceSection {
     RIGHT("Right"),
     MIDDLE("Middle");
 
-    public static final double CENTER_HALF_WIDTH = 1.0 / 8.0;
+    public static final double CENTER_HALF_WIDTH = 1.0 / 6.0;
 
     private final String name;
 
