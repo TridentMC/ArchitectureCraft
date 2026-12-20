@@ -42,8 +42,10 @@ import com.tridevmc.compound.config.CompoundConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.client.event.RegisterBlockStateModels;
@@ -57,13 +59,26 @@ public class ClientProxy extends CommonProxy {
     private static ArchitectureConfig config;
 
     public ClientProxy(ModContainer container) {
-        config = CompoundConfig.of(ArchitectureConfig.class, container);
+        config = CompoundConfig.of(ArchitectureConfig.class, container, ArchitectureMod.MOD_ID + "-client.toml");
     }
 
     public static boolean useDirectGeometryUpload() {
         return config != null && config.directGeometryUpload;
     }
 
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onConfigReloading(ModConfigEvent.Reloading event) {
+        if (!event.getConfig().getModId().equals(ArchitectureMod.MOD_ID)) {
+            return;
+        }
+        var minecraft = Minecraft.getInstance();
+        minecraft.execute(() -> {
+            if (minecraft.level != null) {
+                minecraft.levelExtractor.allChanged();
+            }
+        });
+    }
 
     @Override
     public void setup(FMLCommonSetupEvent e) {

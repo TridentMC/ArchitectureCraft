@@ -1,6 +1,6 @@
 {
     "architecturecraft.compoundconfig.gui.property.directGeometryUpload": "Direct Geometry Upload",
-    "architecturecraft.compoundconfig.gui.property.directGeometryUpload.tooltip": "Upload shape geometry directly with ArchitectureCraft vertex lighting when ambient occlusion is enabled. Requires reopening the world.",
+    "architecturecraft.compoundconfig.gui.property.directGeometryUpload.tooltip": "Client-side. Upload shape geometry directly with ArchitectureCraft vertex lighting when ambient occlusion is enabled. Applies immediately.",
     "block.architecturecraft.sawbench": "Architect's Sawbench",
     "block.architecturecraft.shape": "Architectural Block",
     "block.architecturecraft.shape_slab": "Slab",
