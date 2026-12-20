@@ -5,7 +5,6 @@ import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainer;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainerProviderMesh;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainerProviderMeshCached;
 import com.tridevmc.architecture.client.render.model.baked.IBakedQuadContainer;
-import com.tridevmc.architecture.client.render.model.baked.ShapeDynamicLighting;
 import com.tridevmc.architecture.client.render.model.resolver.IModelResolver;
 import com.tridevmc.architecture.client.render.model.resolver.IQuadMetadataResolver;
 import com.tridevmc.architecture.client.render.model.resolver.functional.FunctionalQuadMetadataResolver;
@@ -122,9 +121,7 @@ public class ModelResolverShapeGeneric implements IModelResolver<PolygonData> {
         }
         if (state instanceof BlockStateShape shapeState && state.getBlock() instanceof BlockWindow window) {
             var parts = window.getMeshPartsForState(level, pos, shapeState).stream().map(part -> part.getId()).toList();
-            return ShapeDynamicLighting.recolor(
-                    this.mesh.getSelectedQuads(parts, level, pos, state, resolver, transform, visibleFaces(level, pos, shapeState)),
-                    level, pos, state);
+            return this.mesh.getSelectedQuads(parts, level, pos, state, resolver, transform, visibleFaces(level, pos, shapeState));
         }
         var provider = this.mesh;
         if (state instanceof BlockStateShape shapeState && state.getBlock() instanceof BlockShape<?> block) {
@@ -134,20 +131,17 @@ public class ModelResolverShapeGeneric implements IModelResolver<PolygonData> {
             if (parts != null) {
                 provider = PART_MODELS.computeIfAbsent(parts.mesh().getName(),
                         name -> new BakedQuadContainerProviderMeshCached<>(parts.mesh()));
-                return ShapeDynamicLighting.recolor(
-                        provider.getSelectedQuads(parts.parts(), level, pos, state, resolver, transform,
-                                visibleFaces(level, pos, shapeState)),
-                        level, pos, state);
+                return provider.getSelectedQuads(parts.parts(), level, pos, state, resolver, transform,
+                        visibleFaces(level, pos, shapeState));
             }
             if (geometry != this.shape.getDefaultGeometry()) {
                 provider = this.variantMeshes.computeIfAbsent(geometry,
                         variant -> new BakedQuadContainerProviderMeshCached<>(variant.getMesh()));
             }
         }
-        var quads = resolver instanceof ShapeMaterials
+        return resolver instanceof ShapeMaterials
                 ? provider.getQuads(null, resolver, transform)
                 : provider.getQuads(null, level, pos, state, resolver, transform);
-        return ShapeDynamicLighting.recolor(quads, level, pos, state);
     }
 
     private static Predicate<Direction> visibleFaces(BlockGetter level, BlockPos pos, BlockStateShape state) {

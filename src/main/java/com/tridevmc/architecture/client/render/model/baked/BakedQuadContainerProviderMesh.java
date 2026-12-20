@@ -71,15 +71,16 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
         var builder = new BakedQuadContainer.Builder();
         var baker = new QuadBakingVertexConsumer();
         var frame = transform.asImmutable();
+        // Buffer all parts first so mixed multi-part models use one lighting pipeline for every baked quad.
         var selectedFaces = new ArrayList<List<IFace<D>>>();
-        boolean prelit = false;
+        boolean smoothNormals = false;
         for (var partId : parts) {
             var faces = this.faces(partId, frame);
             selectedFaces.add(faces);
-            prelit |= hasVaryingNormals(faces);
+            smoothNormals |= hasVaryingNormals(faces);
         }
         for (var faces : selectedFaces) {
-            this.bake(faces, prelit, level, pos, state, null, metadataResolver, isVisible, baker, builder);
+            this.bake(faces, smoothNormals, level, pos, state, null, metadataResolver, isVisible, baker, builder);
         }
         return builder.build();
     }
@@ -104,7 +105,7 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                 .computeIfAbsent(frame, t -> frame.equals(ITrans3Immutable.IDENTITY) ? part : part.transform(t, true)).getFaces();
     }
 
-    private void bake(List<IFace<D>> faces, boolean prelit, @Nullable BlockGetter level, @Nullable BlockPos pos,
+    private void bake(List<IFace<D>> faces, boolean smoothNormals, @Nullable BlockGetter level, @Nullable BlockPos pos,
                       @Nullable BlockState state, @Nullable ItemStack stack, IQuadMetadataResolver<D> metadataResolver,
                       Predicate<Direction> isVisible, QuadBakingVertexConsumer baker, BakedQuadContainer.Builder builder) {
         for (var face : faces) {
@@ -122,10 +123,10 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                 baker.setSprite(material);
                 baker.setTintIndex(tintIndex);
                 baker.setDirection(polygonData.face().toDirection());
-                if (prelit) {
-                    // Smooth-normal meshes are recolored per position with smooth lighting (or flat lighting when
-                    // that option is disabled) and submitted through the flat pipeline so all renderers match.
-                    // Base quads keep the smooth normals and carry static item/fallback shading.
+                if (smoothNormals) {
+                    // Smooth-normal meshes keep their real normals and a static directional shade on base quads
+                    // for item/static use; block bakes are recolored per position through the flat pipeline so all
+                    // renderers match.
                     baker.setShadeOverride(null);
                     baker.setAmbientOcclusion(false);
                 } else {
@@ -139,7 +140,7 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                 for (int i = startIndex; i < vertexCount; i++) {
                     var vertexIndex = Math.max(0, i);
                     var v = polygon.getVertex(vertexIndex);
-                    int color = prelit ? smoothShadeColor(v) : -1;
+                    int color = smoothNormals ? smoothShadeColor(v) : -1;
                     baker.addVertex((float) v.getX(), (float) v.getY(), (float) v.getZ())
                             .setColor(color)
                             .setNormal((float) v.getNormalX(), (float) v.getNormalY(), (float) v.getNormalZ())
@@ -207,28 +208,8 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
     }
 
     private static int smoothShadeColor(IVertex v) {
-        float nx = (float) v.getNormalX();
-        float ny = (float) v.getNormalY();
-        float nz = (float) v.getNormalZ();
-        float length = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-        if (length < 1.0E-6F) {
-            return -1;
-        }
-        nx /= length;
-        ny /= length;
-        nz /= length;
-        float shade = 0.0F;
-        if (nx != 0.0F) {
-            shade += nx * nx * CardinalLighting.DEFAULT.byFace(nx > 0 ? Direction.EAST : Direction.WEST);
-        }
-        if (ny != 0.0F) {
-            shade += ny * ny * CardinalLighting.DEFAULT.byFace(ny > 0 ? Direction.UP : Direction.DOWN);
-        }
-        if (nz != 0.0F) {
-            shade += nz * nz * CardinalLighting.DEFAULT.byFace(nz > 0 ? Direction.SOUTH : Direction.NORTH);
-        }
-        int gray = Math.max(0, Math.min(255, (int) (shade * 255.0F + 0.5F)));
-        return 0xFF000000 | (gray << 16) | (gray << 8) | gray;
+        return ShapeDynamicLighting.shadeColor((float) v.getNormalX(), (float) v.getNormalY(),
+                (float) v.getNormalZ(), CardinalLighting.DEFAULT);
     }
 
     private static boolean isCardinalOrDiagonal(float component) {

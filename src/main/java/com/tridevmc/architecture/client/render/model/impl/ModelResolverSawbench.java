@@ -3,7 +3,6 @@ package com.tridevmc.architecture.client.render.model.impl;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainerProviderMesh;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainerProviderMeshCached;
 import com.tridevmc.architecture.client.render.model.baked.IBakedQuadContainer;
-import com.tridevmc.architecture.client.render.model.baked.ShapeDynamicLighting;
 import com.tridevmc.architecture.client.render.model.resolver.IModelResolver;
 import com.tridevmc.architecture.client.render.model.resolver.IQuadMetadataResolver;
 import com.tridevmc.architecture.client.render.model.resolver.functional.FunctionalQuadMetadataResolver;
@@ -57,7 +56,7 @@ public class ModelResolverSawbench implements IModelResolver<PolygonData> {
     @Override
     public IBakedQuadContainer getQuads(BlockGetter level, BlockPos pos, BlockState state,
                                         IQuadMetadataResolver<PolygonData> resolver, ITrans3 transform) {
-        return ShapeDynamicLighting.recolor(MESH.getQuads("root", level, pos, state, resolver, transform), level, pos, state);
+        return MESH.getQuads("root", level, pos, state, resolver, transform);
     }
 
     @Override
