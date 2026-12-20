@@ -37,8 +37,7 @@ public interface IModelResolverBaked<D> extends IArchitectureBakedModel {
     @Override
     default IBakedQuadContainer getQuads(BlockGetter level, BlockPos pos, @Nullable BlockStateArchitecture state) {
         var transform = state == null ? ITrans3.ofIdentity() : state.getTransform();
-        var quads = this.getModelResolver().getQuads(level, pos, state, transform);
-        return ShapeDynamicLighting.recolor(quads, level, pos, state);
+        return this.getModelResolver().getQuads(level, pos, state, transform);
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.tridevmc.architecture.client.render.model.impl;
 
 import com.google.common.collect.Maps;
+import com.tridevmc.architecture.client.render.ShapeSectionRenderer;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainer;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainerProviderMesh;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainerProviderMeshCached;
@@ -146,7 +147,7 @@ public class ModelResolverShapeGeneric implements IModelResolver<PolygonData> {
 
     private static Predicate<Direction> visibleFaces(BlockGetter level, BlockPos pos, BlockStateShape state) {
         // Moving blocks and other render contexts can request faces without neighbor culling.
-        if (!(level instanceof RenderSectionRegion)) {
+        if (!ShapeSectionRenderer.isChunkRegion(level)) {
             return direction -> true;
         }
         var materials = level.getModelData(pos).get(BlockEntityShape.SURFACE_MATERIALS);

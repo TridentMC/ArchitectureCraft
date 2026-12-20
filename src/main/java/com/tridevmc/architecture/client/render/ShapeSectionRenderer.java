@@ -1,11 +1,10 @@
 package com.tridevmc.architecture.client.render;
 
+import com.mojang.blaze3d.vertex.QuadInstance;
 import com.tridevmc.architecture.client.proxy.ClientProxy;
 import com.tridevmc.architecture.client.render.model.baked.IArchitectureBakedModel;
 import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
-
-import com.mojang.blaze3d.vertex.QuadInstance;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
@@ -13,6 +12,7 @@ import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.client.event.AddSectionGeometryEvent;
 import net.neoforged.neoforge.client.event.AddSectionGeometryEvent.SectionRenderingContext;
@@ -22,6 +22,8 @@ import java.util.List;
 
 public final class ShapeSectionRenderer {
     private static final Direction[] DIRECTIONS = Direction.values();
+    // Sodium also fires AddSectionGeometryEvent, using its own chunk-build view instead of RenderSectionRegion.
+    private static final String SODIUM_LEVEL_SLICE = "net.caffeinemc.mods.sodium.client.world.LevelSlice";
 
     private final SectionRenderingContext context;
     private final ShapeLighter lighter = new ShapeLighter();
@@ -32,13 +34,16 @@ public final class ShapeSectionRenderer {
     }
 
     public static boolean handles(BlockAndTintGetter level, BlockPos pos) {
-        return ClientProxy.useDirectGeometryUpload() && level instanceof RenderSectionRegion
-                && Minecraft.getInstance().options.ambientOcclusion().get()
+        return ClientProxy.useDirectGeometryUpload() && isChunkRegion(level)
                 && level.getBlockEntity(pos) instanceof BlockEntityShape;
     }
 
+    public static boolean isChunkRegion(BlockGetter level) {
+        return level instanceof RenderSectionRegion || level.getClass().getName().equals(SODIUM_LEVEL_SLICE);
+    }
+
     public static void addGeometry(AddSectionGeometryEvent event) {
-        if (!ClientProxy.useDirectGeometryUpload() || !Minecraft.getInstance().options.ambientOcclusion().get()) {
+        if (!ClientProxy.useDirectGeometryUpload()) {
             return;
         }
         var origin = event.getSectionOrigin();
@@ -62,6 +67,7 @@ public final class ShapeSectionRenderer {
     private void render(List<BlockPos> positions) {
         var level = this.context.getRegion();
         var models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
+        boolean smoothLighting = Minecraft.getInstance().options.ambientOcclusion().get();
         for (var pos : positions) {
             if (!(level.getBlockState(pos) instanceof BlockStateShape state)
                     || !(models.get(state) instanceof IArchitectureBakedModel model) || !handles(level, pos)) {
@@ -73,21 +79,21 @@ public final class ShapeSectionRenderer {
                 var quads = part.getQuads(direction);
                 if (!quads.isEmpty() && Block.shouldRenderFace(level, pos, state,
                         level.getBlockState(pos.relative(direction)), direction)) {
-                    this.emit(pos, state, quads);
+                    this.emit(pos, state, quads, smoothLighting);
                 }
             }
-            this.emit(pos, state, part.getQuads(null));
+            this.emit(pos, state, part.getQuads(null), smoothLighting);
         }
     }
 
-    private void emit(BlockPos pos, BlockStateShape state, List<BakedQuad> quads) {
+    private void emit(BlockPos pos, BlockStateShape state, List<BakedQuad> quads, boolean smoothLighting) {
         var level = this.context.getRegion();
         int x = SectionPos.sectionRelative(pos.getX());
         int y = SectionPos.sectionRelative(pos.getY());
         int z = SectionPos.sectionRelative(pos.getZ());
         for (var quad : quads) {
             var material = quad.materialInfo();
-            if (material.ambientOcclusion()) {
+            if (smoothLighting && material.ambientOcclusion()) {
                 this.lighter.prepareQuadAmbientOcclusion(level, state, pos, quad, this.instance);
             } else {
                 this.lighter.prepareQuadFlat(level, state, pos, -1, quad, this.instance);
