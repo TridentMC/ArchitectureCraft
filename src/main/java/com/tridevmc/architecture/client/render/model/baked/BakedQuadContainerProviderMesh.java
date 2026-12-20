@@ -109,9 +109,6 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                 var tintIndex = metadataResolver.getTintIndex(level, pos, state, stack, polygonData);
                 var vertexCount = polygon.getVertexCount();
                 var direction = polygonData.face().toDirection();
-                // Planar polygons belong to their authored face group. Using the group direction for their
-                // normals keeps lighting continuous across adjacent polygons of the same face.
-                boolean planar = hasConstantNormals(polygon);
                 baker.setSprite(material);
                 baker.setTintIndex(tintIndex);
                 baker.setDirection(direction);
@@ -124,9 +121,9 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                 for (int i = startIndex; i < vertexCount; i++) {
                     var vertexIndex = Math.max(0, i);
                     var v = polygon.getVertex(vertexIndex);
-                    float nx = planar ? direction.getStepX() : (float) v.getNormalX();
-                    float ny = planar ? direction.getStepY() : (float) v.getNormalY();
-                    float nz = planar ? direction.getStepZ() : (float) v.getNormalZ();
+                    float nx = (float) v.getNormalX();
+                    float ny = (float) v.getNormalY();
+                    float nz = (float) v.getNormalZ();
                     baker.addVertex((float) v.getX(), (float) v.getY(), (float) v.getZ())
                             .setColor(-1)
                             .setNormal(nx, ny, nz)
@@ -137,24 +134,6 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                 builder.addQuad(baker.bakeQuad(), isCulled);
             }
         }
-    }
-
-    private static boolean hasConstantNormals(IPolygon<?> polygon) {
-        int count = polygon.getVertexCount();
-        if (count < 2) {
-            return false;
-        }
-        var first = polygon.getVertex(0);
-        double nx = first.getNormalX();
-        double ny = first.getNormalY();
-        double nz = first.getNormalZ();
-        for (int i = 1; i < count; i++) {
-            var v = polygon.getVertex(i);
-            if (nx * v.getNormalX() + ny * v.getNormalY() + nz * v.getNormalZ() < 0.99999) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static Direction shadeOverride(IPolygonData<?> polygonData, IPolygon<?> polygon) {
