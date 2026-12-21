@@ -68,6 +68,7 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void setup(FMLCommonSetupEvent e) {
         super.setup(e);
+        ArchitectureMod.DROPS.clientSetup();
         NeoForge.EVENT_BUS.addListener(ShapeOutline::extract);
         NeoForge.EVENT_BUS.addListener(ShapeSectionRenderer::addGeometry);
         NeoForge.EVENT_BUS.register(ArchitectureDebugOptions.class);

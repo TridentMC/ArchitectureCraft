@@ -1,6 +1,8 @@
 package com.tridevmc.architecture.client.render.model.impl;
 
 import com.google.common.collect.Maps;
+import com.tridevmc.architecture.client.render.surface.ShapeSurfaceMaterials;
+import com.tridevmc.architecture.client.render.surface.SurfaceMaterialProvider;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainer;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainerProviderMesh;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainerProviderMeshCached;
@@ -33,6 +35,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
@@ -67,6 +70,62 @@ public class ModelResolverShapeGeneric implements IModelResolver<PolygonData> {
         @Override
         public Material.Baked getMaterial(PolygonData data) {
             return data.textureIndex() == 0 ? this.base : this.secondary;
+        }
+
+        @Override
+        public int getTintIndex(PolygonData data) {
+            return -1;
+        }
+    }
+
+    private static final class ConnectedShapeMaterials implements IQuadMetadataResolver<PolygonData> {
+        private final SurfaceMaterialProvider provider;
+        private final BlockGetter level;
+        private final BlockPos pos;
+        private final BlockStateShape shapeState;
+        private final BlockState baseState;
+        private final BlockState secondaryState;
+        private final Material.Baked baseFallback;
+        private final Material.Baked secondaryFallback;
+        private final Map<BlockState, Map<Direction, Material.Baked>> resolved = new IdentityHashMap<>();
+
+        private ConnectedShapeMaterials(SurfaceMaterialProvider provider, BlockGetter level, BlockPos pos,
+                                        BlockStateShape shapeState, BlockState baseState, BlockState secondaryState,
+                                        Material.Baked baseFallback, Material.Baked secondaryFallback) {
+            this.provider = provider;
+            this.level = level;
+            this.pos = pos;
+            this.shapeState = shapeState;
+            this.baseState = baseState;
+            this.secondaryState = secondaryState;
+            this.baseFallback = baseFallback;
+            this.secondaryFallback = secondaryFallback;
+        }
+
+        @Override
+        public Material.Baked getMaterial(BlockGetter level, BlockPos pos, BlockState state, PolygonData data) {
+            boolean base = data.textureIndex() == 0;
+            BlockState surfaceState = base ? this.baseState : this.secondaryState;
+            Material.Baked fallback = base ? this.baseFallback : this.secondaryFallback;
+            Map<Direction, Material.Baked> faces;
+            if (this.resolved.containsKey(surfaceState)) {
+                faces = this.resolved.get(surfaceState);
+            } else {
+                faces = this.provider.resolve(this.level, this.pos, this.shapeState, surfaceState);
+                this.resolved.put(surfaceState, faces);
+            }
+            if (faces != null) {
+                Material.Baked faceMaterial = faces.get(data.face().toDirection());
+                if (faceMaterial != null) {
+                    return faceMaterial;
+                }
+            }
+            return fallback;
+        }
+
+        @Override
+        public Material.Baked getMaterial(PolygonData data) {
+            return data.textureIndex() == 0 ? this.baseFallback : this.secondaryFallback;
         }
 
         @Override
@@ -117,7 +176,16 @@ public class ModelResolverShapeGeneric implements IModelResolver<PolygonData> {
             var base = surfaces.safeBase();
             var secondary = surfaces.safeSecondary();
             var material = getMaterialForState(base);
-            resolver = new ShapeMaterials(material, base == secondary ? material : getMaterialForState(secondary));
+            var secondaryMaterial = base == secondary ? material : getMaterialForState(secondary);
+            var surfaceProvider = ShapeSurfaceMaterials.provider;
+            if (state instanceof BlockStateShape shapeState && surfaceProvider != SurfaceMaterialProvider.DEFAULT
+                    && (surfaceProvider.handles(level, pos, shapeState, base)
+                    || (base != secondary && surfaceProvider.handles(level, pos, shapeState, secondary)))) {
+                resolver = new ConnectedShapeMaterials(surfaceProvider, level, pos, shapeState, base, secondary,
+                        material, secondaryMaterial);
+            } else {
+                resolver = new ShapeMaterials(material, secondaryMaterial);
+            }
         }
         if (state instanceof BlockStateShape shapeState && state.getBlock() instanceof BlockWindow window) {
             var parts = window.getMeshPartsForState(level, pos, shapeState).stream().map(part -> part.getId()).toList();
