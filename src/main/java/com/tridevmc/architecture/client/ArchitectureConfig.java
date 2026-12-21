@@ -9,4 +9,8 @@ public class ArchitectureConfig {
     @ConfigValue(
             comment = "Client-side. Upload shape geometry directly with ArchitectureCraft vertex lighting when ambient occlusion is enabled. Applies immediately.")
     public boolean directGeometryUpload = true;
+
+    @ConfigValue(
+            comment = "Client-side. Show a ghost preview of how a shape block will be placed when holding a shape item. Applies immediately.")
+    public boolean showPlacementPreview = true;
 }

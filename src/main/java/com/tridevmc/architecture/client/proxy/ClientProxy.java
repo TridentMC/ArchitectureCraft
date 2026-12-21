@@ -29,6 +29,7 @@ import com.tridevmc.architecture.client.debug.ArchitectureDebugEventListeners;
 import com.tridevmc.architecture.client.debug.ArchitectureDebugOptions;
 import com.tridevmc.architecture.client.render.ShapeBreakParticles;
 import com.tridevmc.architecture.client.render.ShapeOutline;
+import com.tridevmc.architecture.client.render.ShapePlacementPreview;
 import com.tridevmc.architecture.client.render.ShapeSectionRenderer;
 import com.tridevmc.architecture.client.render.model.geometry.ArchitectureBlockModel;
 import com.tridevmc.architecture.client.render.model.geometry.ArchitectureItemModel;
@@ -66,6 +67,10 @@ public class ClientProxy extends CommonProxy {
         return config != null && config.directGeometryUpload;
     }
 
+    public static boolean showPlacementPreview() {
+        return config == null || config.showPlacementPreview;
+    }
+
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onConfigReloading(ModConfigEvent.Reloading event) {
@@ -84,6 +89,7 @@ public class ClientProxy extends CommonProxy {
     public void setup(FMLCommonSetupEvent e) {
         super.setup(e);
         NeoForge.EVENT_BUS.addListener(ShapeOutline::extract);
+        NeoForge.EVENT_BUS.addListener(ShapePlacementPreview::extract);
         NeoForge.EVENT_BUS.addListener(ShapeSectionRenderer::addGeometry);
         NeoForge.EVENT_BUS.register(ArchitectureDebugOptions.class);
         if (!FMLEnvironment.isProduction())
