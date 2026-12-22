@@ -72,7 +72,6 @@ public record ShapeOrientation(
      * @return the orientation for the given state.
      */
     public static ShapeOrientation forState(BlockStateShape state) {
-        // Iterate over all properties and find any that are instances of ShapeOrientationProperty.
         var properties = state.getProperties()
                 .stream()
                 .filter(p -> p instanceof ShapeOrientationProperty<?>)
@@ -99,16 +98,13 @@ public record ShapeOrientation(
         if (this.properties.length == 0) {
             return new ShapeOrientation(property);
         } else {
-            // Check if there is already a property of the same type.
             for (int i = 0; i < this.properties.length; i++) {
                 if (this.properties[i].property() == property.property()) {
-                    // If there is, replace it.
                     ShapeOrientationProperty.Value<?>[] newProperties = this.properties.clone();
                     newProperties[i] = property;
                     return new ShapeOrientation(newProperties);
                 }
             }
-            // If there isn't, add it.
             ShapeOrientationProperty.Value<?>[] newProperties = new ShapeOrientationProperty.Value<?>[this.properties.length + 1];
             System.arraycopy(this.properties, 0, newProperties, 0, this.properties.length);
             newProperties[this.properties.length] = property;
@@ -153,15 +149,25 @@ public record ShapeOrientation(
         }
 
         public ShapeOrientation get(ShapeOrientationProperty.Value<?> property1, ShapeOrientationProperty.Value<?> property2, ShapeOrientationProperty.Value<?> property3) {
-            var node = this.root;
-            var prop1 = property1.property().order();
-            var prop2 = property2.property().order();
-            var prop3 = property3.property().order();
-            // My brain hurts.
-            node = node.get(prop1 < prop2 ? (prop1 < prop3 ? property1 : property3) : (prop2 < prop3 ? property2 : property3));
-            node = node.get(prop1 < prop2 ? (prop2 < prop3 ? property2 : property3) : (prop1 < prop3 ? property1 : property3));
-            node = node.get(prop1 < prop2 ? (prop1 < prop3 ? property3 : property1) : (prop2 < prop3 ? property3 : property2));
-            return node.orientation;
+            var first = property1;
+            var second = property2;
+            var third = property3;
+            if (first.property().order() > second.property().order()) {
+                var swap = first;
+                first = second;
+                second = swap;
+            }
+            if (second.property().order() > third.property().order()) {
+                var swap = second;
+                second = third;
+                third = swap;
+            }
+            if (first.property().order() > second.property().order()) {
+                var swap = first;
+                first = second;
+                second = swap;
+            }
+            return this.root.get(first).get(second).get(third).orientation;
         }
 
         private static class Node {
@@ -174,7 +180,6 @@ public record ShapeOrientation(
             }
 
             public Node get(ShapeOrientationProperty.Value<?> property) {
-                // Get or create a node for the given property.
                 return this.children.computeIfAbsent(property, (p) -> new Node(this.orientation.withProperty(p)));
             }
         }

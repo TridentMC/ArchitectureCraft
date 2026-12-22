@@ -10,6 +10,7 @@ import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicFacin
 import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicFacingWithFlipAndTurn;
 import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicFacingWithTurn;
 import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicGableOverhang;
+import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicNewel;
 import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicOnAxis;
 import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicOnFace;
 import com.tridevmc.architecture.common.shape.placement.ShapePlacementLogicPointedByPlacedFace;
@@ -25,6 +26,7 @@ import com.tridevmc.architecture.common.shape.transformation.ShapeTransformation
 import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverFacingWithFlip;
 import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverFacingWithFlipAndTurn;
 import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverFacingWithTurn;
+import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverNewel;
 import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverOnAxis;
 import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverPointed;
 import com.tridevmc.architecture.common.shape.transformation.ShapeTransformationResolverPointedWithSpin;
@@ -142,7 +144,7 @@ public enum EnumShape {
     BANISTER_FANCY("banister_fancy", ShapePlacementLogicBanister.INSTANCE, ShapeTransformationResolverBanister.INSTANCE, 1, 5),
     BANISTER_FANCY_TOP("banister_fancy_top", ShapePlacementLogicBanister.INSTANCE, ShapeTransformationResolverBanister.INSTANCE, 1, 5),
     BANISTER_FANCY_END("banister_fancy_end", ShapePlacementLogicBanister.INSTANCE, ShapeTransformationResolverBanister.INSTANCE, 1, 2),
-    BANISTER_FANCY_NEWEL_TALL("banister_fancy_newel_tall", ShapePlacementLogicOnFace.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE, 1, 2),
+    BANISTER_FANCY_NEWEL_TALL("banister_fancy_newel_tall", ShapePlacementLogicNewel.INSTANCE, ShapeTransformationResolverNewel.INSTANCE, 1, 2),
 
     BALUSTRADE_PLAIN("balustrade_plain", ShapePlacementLogicOnFace.EDGE, ShapeTransformationResolverPointedWithSpin.INSTANCE, 1, 10),
     BALUSTRADE_PLAIN_OUTER_CORNER("balustrade_plain_outer_corner", ShapePlacementLogicOnFace.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE, 1, 4),
@@ -153,7 +155,7 @@ public enum EnumShape {
     BALUSTRADE_FANCY("balustrade_fancy", ShapePlacementLogicOnFace.EDGE, ShapeTransformationResolverPointedWithSpin.INSTANCE, 1, 5),
     BALUSTRADE_FANCY_OUTER_CORNER("balustrade_fancy_outer_corner", ShapePlacementLogicOnFace.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE, 1, 2),
     BALUSTRADE_FANCY_WITH_NEWEL("balustrade_fancy_with_newel", ShapePlacementLogicOnFace.EDGE, ShapeTransformationResolverPointedWithSpin.INSTANCE, 1, 3),
-    BALUSTRADE_FANCY_NEWEL("balustrade_fancy_newel", ShapePlacementLogicOnFace.CORNER, ShapeTransformationResolverPointedWithSpin.INSTANCE, 1, 4),
+    BALUSTRADE_FANCY_NEWEL("balustrade_fancy_newel", ShapePlacementLogicNewel.INSTANCE, ShapeTransformationResolverNewel.INSTANCE, 1, 4),
 
     CLADDING_SHEET("cladding_sheet", ShapePlacementLogicCladding.INSTANCE, ShapeTransformationResolverCladding.INSTANCE, 1, 16),
     ROOF("roof", ShapePlacementLogicSmart.ALONG_RUN, ShapeTransformationResolverPointedWithSpin.INSTANCE, 1, 2),

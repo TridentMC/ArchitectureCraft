@@ -29,6 +29,7 @@ import com.tridevmc.architecture.common.block.BlockWindow;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.common.shape.orientation.EnumPlacementOffset;
 import com.tridevmc.architecture.common.shape.orientation.EnumTurn;
+import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertyAnchor;
 import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertyAxis;
 import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertyFacing;
 import com.tridevmc.architecture.common.shape.orientation.ShapeOrientationPropertyFlip;
@@ -92,7 +93,7 @@ public class ItemHammer extends Item {
         if (state.hasProperty(facing) && state.hasProperty(spin)) {
             for (var property : state.getProperties()) {
                 if (property != facing && property != spin && property != ShapeOrientationPropertyOffset.INSTANCE
-                        && property != BlockWindow.GLAZED) {
+                        && property != ShapeOrientationPropertyAnchor.INSTANCE && property != BlockWindow.GLAZED) {
                     return state;
                 }
             }
