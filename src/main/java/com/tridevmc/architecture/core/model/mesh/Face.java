@@ -98,15 +98,19 @@ public final class Face<D extends IPolygonData<D>> implements IFace<D> {
 
     @Override
     public @NotNull IFace<D> transform(@NotNull ITrans3 trans, boolean transformUVs) {
+        var target = trans.transformNormalImmutable(this.normal);
+        var project = transformUVs && DiagonalProjection.matches(this, target);
+        var center = project ? trans.transformPosImmutable(IVector3.BLOCK_CENTER) : IVector3.BLOCK_CENTER;
         var transformedVertices = this.vertices()
                 .stream()
-                .map(v -> v.transform(this, trans, transformUVs))
+                .map(v -> project ? DiagonalProjection.transform(v, trans, target, center)
+                        : v.transform(this, trans, transformUVs))
                 .collect(ImmutableList.toImmutableList());
         var transformedPolygons = this.polygons()
                 .stream()
                 .map(p -> (Function<IFace<D>, IPolygon<D>>) diFace -> p.transform(diFace, trans, transformUVs))
                 .collect(ImmutableList.toImmutableList());
-        return new Face<>(transformedVertices, transformedPolygons, trans.transformNormalImmutable(this.normal));
+        return new Face<>(transformedVertices, transformedPolygons, target);
     }
 
     public ImmutableList<IVertex> vertices() {
