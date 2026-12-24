@@ -194,7 +194,7 @@ public class ArchitectureContent {
         registry.register(Identifier.fromNamespaceAndPath(REGISTRY_PREFIX, id), block);
         if (withItemBlock) {
             var itemBlockId = Identifier.fromNamespaceAndPath(REGISTRY_PREFIX, id);
-            itemBlocksToRegister.add(ImmutablePair.of(itemBlockId, new ItemBlockArchitecture(block, new Item.Properties().setId(ResourceKey.create(Registries.ITEM, itemBlockId)))));
+            itemBlocksToRegister.add(ImmutablePair.of(itemBlockId, new ItemBlockArchitecture(block, new Item.Properties().useBlockDescriptionPrefix().setId(ResourceKey.create(Registries.ITEM, itemBlockId)))));
         }
         registeredBlocks.put(id, block);
         return (T) registeredBlocks.get(id);
