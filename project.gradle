@@ -6,7 +6,7 @@ ext {
     useElytraVersionFormat = true
     version = '4'
 
-    compoundVersion = '2.1.0-SNAPSHOT'
+    compoundVersion = '2.1.1-SNAPSHOT'
     compoundModules = ['all']
 
     minecraftVersion = "26.3"
