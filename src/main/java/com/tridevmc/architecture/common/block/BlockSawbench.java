@@ -25,6 +25,7 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
@@ -40,7 +41,7 @@ public class BlockSawbench extends BlockArchitecture implements IElementProvider
     private final static EnumProperty<Direction> FACING = EnumProperty.create("facing", Direction.class, Direction.Plane.HORIZONTAL);
 
     public BlockSawbench() {
-        super(Properties.of().setId(ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(ArchitectureContent.REGISTRY_PREFIX, "sawbench"))));
+        super(Properties.of().strength(2.0F).sound(SoundType.WOOD).setId(ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(ArchitectureContent.REGISTRY_PREFIX, "sawbench"))));
     }
 
     @Override
