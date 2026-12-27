@@ -1,7 +1,7 @@
 <img src="https://raw.githubusercontent.com/TridentMC/ArchitectureCraft/1.12/.github/logo.png" align="right" width="180px"/>
 
 # Architecture Craft - TridentMC
-[>> Downloads <<](https://github.com/TridentMC/ArchitectureCraft/releases)
+[>> Downloads <<](https://ci.tridevmc.com/#/ArchitectureCraft/26.3)
 
 *Distinguished architectural features for your Minecraft buildings.*
 
