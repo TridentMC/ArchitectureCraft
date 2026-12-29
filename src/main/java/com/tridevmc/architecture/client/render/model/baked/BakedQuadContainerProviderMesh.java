@@ -1,15 +1,16 @@
 package com.tridevmc.architecture.client.render.model.baked;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Maps;
 import com.tridevmc.architecture.client.render.model.resolver.IQuadMetadataResolver;
 import com.tridevmc.architecture.core.math.ITrans3;
 import com.tridevmc.architecture.core.math.ITrans3Immutable;
 import com.tridevmc.architecture.core.model.mesh.CullFace;
-import com.tridevmc.architecture.core.model.mesh.IFace;
 import com.tridevmc.architecture.core.model.mesh.IMesh;
-import com.tridevmc.architecture.core.model.mesh.IPart;
 import com.tridevmc.architecture.core.model.mesh.IPolygon;
 import com.tridevmc.architecture.core.model.mesh.IPolygonData;
+import com.tridevmc.architecture.core.model.mesh.IVertex;
+import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
@@ -32,19 +33,14 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
 
     private static final double BLOCK_SPACE_EPSILON = 1.0E-4;
     private final IMesh<I, D> mesh;
-    private final Map<ITrans3Immutable, IMesh<I, D>> cache;
-    private final Map<I, Map<ITrans3Immutable, IPart<I, D>>> partCache = Maps.newConcurrentMap();
+
+    private record Key<I>(@Nullable I part, ITrans3Immutable frame, TextureProjection projection) {}
+
+    private final Map<Key<I>, List<IPolygon<D>>> cache = Maps.newConcurrentMap();
     private static final Predicate<Direction> ALL_FACES = direction -> true;
 
     public BakedQuadContainerProviderMesh(IMesh<I, D> mesh) {
         this.mesh = mesh;
-        // Chunk building is multithreaded, so we need a concurrent map here.
-        this.cache = Maps.newConcurrentMap();
-        this.cache.put(ITrans3Immutable.IDENTITY, mesh);
-    }
-
-    private IMesh<I, D> getMesh(ITrans3Immutable transform) {
-        return this.cache.computeIfAbsent(transform, t -> this.mesh.transform(t, true));
     }
 
     @Override
@@ -68,8 +64,10 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
         var builder = new BakedQuadContainer.Builder();
         var baker = new QuadBakingVertexConsumer();
         var frame = transform.asImmutable();
+        var projection = metadataResolver.getTextureProjection();
         for (var partId : parts) {
-            this.bake(this.faces(partId, frame), level, pos, state, null, metadataResolver, isVisible, baker, builder);
+            this.bake(this.polygons(partId, frame, projection), level, pos, state, null,
+                    metadataResolver, isVisible, baker, builder);
         }
         return builder.build();
     }
@@ -79,61 +77,88 @@ public class BakedQuadContainerProviderMesh<I, D extends IPolygonData<D>> implem
                                                  IQuadMetadataResolver<D> metadataResolver, ITrans3 transform,
                                                  boolean forceRebuild) {
         var builder = new BakedQuadContainer.Builder();
-        this.bake(this.faces(partId, transform.asImmutable()), level, pos, state, stack, metadataResolver, ALL_FACES,
+        this.bake(this.polygons(partId, transform.asImmutable(), metadataResolver.getTextureProjection()),
+                level, pos, state, stack, metadataResolver, ALL_FACES,
                 new QuadBakingVertexConsumer(), builder);
         return builder.build();
     }
 
-    private List<IFace<D>> faces(@Nullable I partId, ITrans3Immutable frame) {
-        if (partId == null) {
-            return this.getMesh(frame).getFaces();
-        }
-        var part = this.mesh.getPart(partId);
-        return this.partCache.computeIfAbsent(partId, id -> Maps.newConcurrentMap())
-                .computeIfAbsent(frame, t -> frame.equals(ITrans3Immutable.IDENTITY) ? part : part.transform(t, true)).getFaces();
+    private List<IPolygon<D>> polygons(@Nullable I partId, ITrans3Immutable frame, TextureProjection projection) {
+        return this.cache.computeIfAbsent(new Key<>(partId, frame, projection), key -> {
+            var faces = partId == null ? this.mesh.getFaces() : this.mesh.getPart(partId).getFaces();
+            var polygons = ImmutableList.<IPolygon<D>>builder();
+            for (var face : faces) polygons.addAll(projection.polygons(face, frame));
+            return polygons.build();
+        });
     }
 
-    private void bake(List<IFace<D>> faces, @Nullable BlockGetter level, @Nullable BlockPos pos,
+    private void bake(List<IPolygon<D>> polygons, @Nullable BlockGetter level, @Nullable BlockPos pos,
                       @Nullable BlockState state, @Nullable ItemStack stack, IQuadMetadataResolver<D> metadataResolver,
                       Predicate<Direction> isVisible, QuadBakingVertexConsumer baker, BakedQuadContainer.Builder builder) {
-        for (var face : faces) {
-            for (var polygon : face.getPolygons()) {
-                var polygonData = polygon.getPolygonData();
-                // Faces past the block space cannot be culled against this block's neighbours.
-                var isCulled = polygonData.cullFace() != CullFace.NONE && withinBlockSpace(polygon);
-                if (isCulled && !isVisible.test(polygonData.face().toDirection())) {
-                    continue;
-                }
-                var material = metadataResolver.getMaterial(level, pos, state, stack, polygonData);
-                var texture = material.sprite();
-                var tintIndex = metadataResolver.getTintIndex(level, pos, state, stack, polygonData);
-                var vertexCount = polygon.getVertexCount();
-                var direction = polygonData.face().toDirection();
-                baker.setSprite(material);
-                baker.setTintIndex(tintIndex);
+        for (var polygon : polygons) {
+            var polygonData = polygon.getPolygonData();
+            // Faces past the block space cannot be culled against this block's neighbours.
+            var isCulled = polygonData.cullFace() != CullFace.NONE && withinBlockSpace(polygon);
+            if (isCulled && !isVisible.test(polygonData.face().toDirection())) {
+                continue;
+            }
+            var tiles = metadataResolver.getTextureTiles(polygonData, polygon);
+            var direction = polygonData.face().toDirection();
+            var shade = shadeOverride(polygonData, polygon);
+            if (!tiles.isEmpty()) {
+                bakeTiles(polygon.getVertices(), tiles, direction, shade, isCulled, baker, builder);
+                continue;
+            }
+
+            var material = metadataResolver.getMaterial(level, pos, state, stack, polygonData);
+            var texture = material.sprite();
+            baker.setSprite(material);
+            baker.setTintIndex(metadataResolver.getTintIndex(level, pos, state, stack, polygonData));
+            baker.setDirection(direction);
+            baker.setShadeOverride(shade);
+            for (int i = polygon.getVertexCount() - 4; i < polygon.getVertexCount(); i++) {
+                var vertex = polygon.getVertex(Math.max(0, i));
+                addVertex(baker, vertex, texture.getU((float) vertex.getU()), texture.getV((float) vertex.getV()));
+            }
+            builder.addQuad(baker.bakeQuad(), isCulled);
+        }
+    }
+
+    private static void bakeTiles(List<IVertex> vertices, List<TextureTile> tiles, Direction direction,
+                                  @Nullable Direction shade, boolean culled, QuadBakingVertexConsumer baker,
+                                  BakedQuadContainer.Builder builder) {
+        if (tiles.size() > 1 && TextureClipper.needsDiagonal(vertices)) {
+            bakeTiles(vertices.subList(0, 3), tiles, direction, shade, culled, baker, builder);
+            var second = List.of(vertices.get(0), vertices.get(2), vertices.get(3));
+            bakeTiles(second, tiles, direction, shade, culled, baker, builder);
+            return;
+        }
+        for (var tile : tiles) {
+            var clipped = tile.clip(vertices);
+            var material = tile.material();
+            // A clipped polygon can span several quads.
+            for (int i = 1; i + 1 < clipped.size(); i += 2) {
+                baker.setSprite(material.sprite(), material.layer(), material.itemRenderType(),
+                        material.itemGlintRenderType(), material.itemGlintSpecialRenderType());
+                baker.setLightEmission(material.lightEmission());
                 baker.setDirection(direction);
-                baker.setShadeOverride(shadeOverride(polygonData, polygon));
-                baker.setAmbientOcclusion(true);
-                var startIndex = 0;
-                if (polygon.getVertexCount() == 3) {
-                    startIndex = -1;
+                baker.setShadeOverride(shade);
+                int count = Math.min(3, clipped.size() - i);
+                for (int j = count - 4; j < count; j++) {
+                    var vertex = clipped.get(j < 0 ? 0 : i + j);
+                    long uv = tile.uv(vertex);
+                    addVertex(baker, vertex, UVPair.unpackU(uv), UVPair.unpackV(uv));
                 }
-                for (int i = startIndex; i < vertexCount; i++) {
-                    var vertexIndex = Math.max(0, i);
-                    var v = polygon.getVertex(vertexIndex);
-                    float nx = (float) v.getNormalX();
-                    float ny = (float) v.getNormalY();
-                    float nz = (float) v.getNormalZ();
-                    baker.addVertex((float) v.getX(), (float) v.getY(), (float) v.getZ())
-                            .setColor(-1)
-                            .setNormal(nx, ny, nz)
-                            .setUv(texture.getU((float) v.getU()), texture.getV((float) v.getV()))
-                            .setUv2(1, 0)
-                            .setUv1(1, 0);
-                }
-                builder.addQuad(baker.bakeQuad(), isCulled);
+                builder.addQuad(baker.bakeQuad(), culled);
             }
         }
+    }
+
+    private static void addVertex(QuadBakingVertexConsumer baker, IVertex vertex, float u, float v) {
+        baker.addVertex((float) vertex.getX(), (float) vertex.getY(), (float) vertex.getZ())
+                .setColor(-1)
+                .setNormal((float) vertex.getNormalX(), (float) vertex.getNormalY(), (float) vertex.getNormalZ())
+                .setUv(u, v);
     }
 
     private static Direction shadeOverride(IPolygonData<?> polygonData, IPolygon<?> polygon) {

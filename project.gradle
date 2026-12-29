@@ -24,9 +24,14 @@ ext {
 if (!ext.early) {
     repositories {
         maven { url = 'https://maven.caffeinemc.net/releases' }
+        maven {
+            url = 'https://api.modrinth.com/maven'
+            content { includeGroup 'maven.modrinth' }
+        }
     }
 
     dependencies {
+        compileOnly 'maven.modrinth:fusion-connected-textures:1.3.18-neoforge-mc26.3'
         compileOnly 'net.caffeinemc:sodium-neoforge-mod:0.9.4+mc26.3'
     }
 }

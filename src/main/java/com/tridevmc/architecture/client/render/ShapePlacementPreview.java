@@ -8,16 +8,15 @@ import com.tridevmc.architecture.common.block.entity.BlockEntityShape;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.common.item.ItemShape;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.neoforge.client.event.ExtractBlockOutlineRenderStateEvent;
 import net.neoforged.neoforge.model.data.ModelData;
@@ -101,8 +100,8 @@ public final class ShapePlacementPreview {
         });
     }
 
-    private record PreviewLevel(BlockGetter level, BlockPos target, BlockState state, ModelData data)
-            implements BlockGetter {
+    private record PreviewLevel(BlockAndTintGetter level, BlockPos target, BlockState state, ModelData data)
+            implements IShapeRenderView {
         @Override
         public ModelData getModelData(BlockPos pos) {
             return target.equals(pos) ? data : level.getModelData(pos);
@@ -114,23 +113,8 @@ public final class ShapePlacementPreview {
         }
 
         @Override
-        public FluidState getFluidState(BlockPos pos) {
-            return target.equals(pos) ? state.getFluidState() : level.getFluidState(pos);
-        }
-
-        @Override
         public @Nullable BlockEntity getBlockEntity(BlockPos pos) {
             return target.equals(pos) ? null : level.getBlockEntity(pos);
-        }
-
-        @Override
-        public int getHeight() {
-            return level.getHeight();
-        }
-
-        @Override
-        public int getMinY() {
-            return level.getMinY();
         }
     }
 

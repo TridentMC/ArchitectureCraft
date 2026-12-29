@@ -6,6 +6,9 @@ import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainer;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainerProviderMesh;
 import com.tridevmc.architecture.client.render.model.baked.BakedQuadContainerProviderMeshCached;
 import com.tridevmc.architecture.client.render.model.baked.IBakedQuadContainer;
+import com.tridevmc.architecture.client.render.model.baked.TextureProjection;
+import com.tridevmc.architecture.client.render.model.baked.TextureTile;
+import com.tridevmc.architecture.client.render.model.impl.ShapeTextures.Surface;
 import com.tridevmc.architecture.client.render.model.resolver.IModelResolver;
 import com.tridevmc.architecture.client.render.model.resolver.IQuadMetadataResolver;
 import com.tridevmc.architecture.client.render.model.resolver.functional.FunctionalQuadMetadataResolver;
@@ -20,10 +23,10 @@ import com.tridevmc.architecture.common.item.ItemShape;
 import com.tridevmc.architecture.common.shape.EnumShape;
 import com.tridevmc.architecture.common.shape.ShapeMeshes;
 import com.tridevmc.architecture.core.math.ITrans3;
+import com.tridevmc.architecture.core.model.mesh.IPolygon;
 import com.tridevmc.architecture.core.model.mesh.PolygonData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
-import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -34,6 +37,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
@@ -63,11 +67,24 @@ public class ModelResolverShapeGeneric implements IModelResolver<PolygonData> {
         ).build();
     }
 
-    private record ShapeMaterials(Material.Baked base, Material.Baked secondary)
-            implements IQuadMetadataResolver<PolygonData> {
+    private record ShapeMaterials(Surface base, Surface secondary) implements IQuadMetadataResolver<PolygonData> {
+        private Surface surface(PolygonData data) {
+            return data.textureIndex() == 0 ? this.base : this.secondary;
+        }
+
         @Override
         public Material.Baked getMaterial(PolygonData data) {
-            return data.textureIndex() == 0 ? this.base : this.secondary;
+            return this.surface(data).material();
+        }
+
+        @Override
+        public TextureProjection getTextureProjection() {
+            return new TextureProjection(this.base.wraps(), this.secondary.wraps());
+        }
+
+        @Override
+        public List<TextureTile> getTextureTiles(PolygonData data, IPolygon<?> polygon) {
+            return this.surface(data).tiles(polygon);
         }
 
         @Override
@@ -102,23 +119,18 @@ public class ModelResolverShapeGeneric implements IModelResolver<PolygonData> {
     @Override
     public IBakedQuadContainer getQuads(BlockGetter level, BlockPos pos, BlockState state,
                                         IQuadMetadataResolver<PolygonData> resolver, ITrans3 transform) {
-        var materials = level.getModelData(pos).get(BlockEntityShape.SURFACE_MATERIALS);
-        if (materials == null && !(level instanceof RenderSectionRegion)) {
-            var entity = BlockEntityShape.getAt(level, pos);
-            if (entity != null) {
-                materials = entity.getModelData().get(BlockEntityShape.SURFACE_MATERIALS);
-            }
-        }
+        var materials = ShapeMaterialView.materialsAt(level, pos);
         // The breaking overlay submits parts with the empty getter and origin pos, where no block entity is reachable.
         if (materials == null && level != BlockAndTintGetter.EMPTY) {
             return NO_QUADS;
         }
         if (resolver == METADATA_RESOLVER) {
             var surfaces = materials == null ? SurfaceMaterials.DEFAULT : materials;
-            var base = surfaces.safeBase();
-            var secondary = surfaces.safeSecondary();
-            var material = getMaterialForState(base);
-            resolver = new ShapeMaterials(material, base == secondary ? material : getMaterialForState(secondary));
+            var textures = ShapeTextures.INSTANCE;
+            var base = textures.resolve(level, pos, state, surfaces.safeBase());
+            var secondary = surfaces.isUniform() ? base
+                    : textures.resolve(level, pos, state, surfaces.safeSecondary());
+            resolver = new ShapeMaterials(base, secondary);
         }
         if (state instanceof BlockStateShape shapeState && state.getBlock() instanceof BlockWindow window) {
             var parts = window.getMeshPartsForState(level, pos, shapeState).stream().map(part -> part.getId()).toList();
@@ -160,7 +172,7 @@ public class ModelResolverShapeGeneric implements IModelResolver<PolygonData> {
     @Override
     public IBakedQuadContainer getQuads(ItemStack stack, IQuadMetadataResolver<PolygonData> resolver, ITrans3 transform) {
         if (resolver == METADATA_RESOLVER) {
-            var material = getMaterialForState(ItemShape.getStateFromStack(stack));
+            var material = new Surface(getMaterialForState(ItemShape.getStateFromStack(stack)));
             resolver = new ShapeMaterials(material, material);
         }
         if (BlockWindow.supports(this.shape)) {

@@ -1,6 +1,9 @@
 package com.tridevmc.architecture.client.render.model.resolver;
 
+import com.tridevmc.architecture.client.render.model.baked.TextureProjection;
+import com.tridevmc.architecture.client.render.model.baked.TextureTile;
 import com.tridevmc.architecture.client.render.model.piped.IPipedBakedQuad;
+import com.tridevmc.architecture.core.model.mesh.IPolygon;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
@@ -8,12 +11,24 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 /**
- * Defines two methods that are used to resolve the material and tint index for a quad using the quad's metadata as well as any additional context required.
+ * Resolves materials, texture tiles and tint for each polygon.
  *
  * @param <D> The type of the quad metadata.
  */
 public interface IQuadMetadataResolver<D> {
+
+    /** Layers that retain the mesh's UVs on curved faces. */
+    default TextureProjection getTextureProjection() {
+        return TextureProjection.WORLD;
+    }
+
+    /** Tiles in face UV coordinates. Return an empty list to use the polygon material. */
+    default List<TextureTile> getTextureTiles(D metadata, IPolygon<?> polygon) {
+        return List.of();
+    }
 
     /**
      * Gets the material to use for the quad, chooses the correct method to use based on the context provided.
