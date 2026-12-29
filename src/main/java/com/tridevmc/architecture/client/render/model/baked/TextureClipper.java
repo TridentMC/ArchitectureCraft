@@ -30,6 +30,9 @@ final class TextureClipper {
 
     static List<IVertex> clip(List<IVertex> vertices, ToDoubleFunction<IVertex> axis,
                               double boundary, boolean keepGreater) {
+        if (vertices.isEmpty()) {
+            return List.of();
+        }
         boolean inside = false;
         boolean outside = false;
         for (var vertex : vertices) {

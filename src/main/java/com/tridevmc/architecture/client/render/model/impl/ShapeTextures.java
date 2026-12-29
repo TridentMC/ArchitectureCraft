@@ -1,7 +1,9 @@
 package com.tridevmc.architecture.client.render.model.impl;
 
+import com.tridevmc.architecture.client.render.IShapeTextures;
 import com.tridevmc.architecture.client.render.model.baked.IArchitectureBakedModel;
 import com.tridevmc.architecture.client.render.model.baked.TextureTile;
+import com.tridevmc.architecture.client.render.model.impl.TextureSeams.EnumLayer;
 import com.tridevmc.architecture.common.block.state.BlockStateShape;
 import com.tridevmc.architecture.core.model.mesh.IPolygon;
 import com.google.common.collect.ImmutableListMultimap;
@@ -22,9 +24,10 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Predicate;
 
-public final class ShapeTextures {
+public final class ShapeTextures implements IShapeTextures {
     public static final ShapeTextures INSTANCE = new ShapeTextures();
     private static final Direction[] DIRECTIONS = Direction.values();
 
@@ -32,11 +35,12 @@ public final class ShapeTextures {
 
     private ShapeTextures() {}
 
+    @Override
     public synchronized void register(Predicate<TextureAtlasSprite> matcher) {
-        this.connected = this.connected.or(matcher);
+        this.connected = this.connected.or(Objects.requireNonNull(matcher));
     }
 
-    Surface resolve(BlockGetter level, BlockPos pos, BlockState shape, BlockState original) {
+    Surface resolve(BlockGetter level, BlockPos pos, BlockState shape, BlockState original, EnumLayer layer) {
         var models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
         var state = ShapeMaterialView.fullBlock(original);
         var model = models.get(state);
@@ -49,8 +53,8 @@ public final class ShapeTextures {
 
         var isolated = sample(model, new ShapeMaterialView(region, pos, state, Map.of()));
         var samples = Maps.<Map<BlockPos, BlockState>, ImmutableListMultimap<Direction, TextureTile>>newHashMap();
-        var joined = Maps.<TextureSurface, List<TextureTile>>newHashMap();
-        TextureSeams.connections(region, pos, shapeState).forEach((surface, contacts) -> {
+        var joined = Maps.<ITextureSurface, List<TextureTile>>newHashMap();
+        TextureSeams.connections(region, pos, shapeState, layer, state).forEach((surface, contacts) -> {
             var neighbors = surface.project(pos, state, contacts);
             var tiles = samples.computeIfAbsent(neighbors, positions ->
                     sample(model, new ShapeMaterialView(region, pos, state, positions))).get(surface.face());
@@ -84,18 +88,18 @@ public final class ShapeTextures {
     }
 
     record Surface(Material.Baked material, ImmutableListMultimap<Direction, TextureTile> isolated,
-                   Map<TextureSurface, List<TextureTile>> joined) {
+                   Map<ITextureSurface, List<TextureTile>> joined) {
         Surface(Material.Baked material) {
             this(material, ImmutableListMultimap.of(), Map.of());
         }
 
         boolean wraps() {
-            return !this.joined.isEmpty();
+            return !this.isolated.isEmpty();
         }
 
         List<TextureTile> tiles(IPolygon<?> polygon) {
             var tiles = this.isolated.get(polygon.getPolygonData().face().toDirection());
-            return this.wraps() ? this.joined.getOrDefault(TextureSurface.of(polygon), tiles) : tiles;
+            return this.joined.isEmpty() ? tiles : this.joined.getOrDefault(ITextureSurface.of(polygon), tiles);
         }
     }
 }

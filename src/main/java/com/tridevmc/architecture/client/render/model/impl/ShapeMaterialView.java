@@ -37,7 +37,8 @@ record ShapeMaterialView(BlockAndTintGetter level, BlockPos origin, BlockState m
         if (state.is(Blocks.GLASS_PANE)) {
             return Blocks.GLASS.defaultBlockState();
         }
-        if (state.getBlock() instanceof StainedGlassPaneBlock pane) {
+        if (state.getBlock() instanceof StainedGlassPaneBlock pane
+                && state.is(Blocks.STAINED_GLASS_PANE.pick(pane.getColor()))) {
             return Blocks.STAINED_GLASS.pick(pane.getColor()).defaultBlockState();
         }
         if (state.getBlock() instanceof SlabBlock) {

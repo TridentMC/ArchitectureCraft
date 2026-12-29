@@ -5,6 +5,7 @@ import com.tridevmc.architecture.core.math.ITrans3;
 import com.tridevmc.architecture.core.physics.AABB;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
@@ -48,6 +49,16 @@ public interface IPart<I, D extends IPolygonData<D>> {
      */
     @NotNull
     IPart<I, D> transform(@NotNull ITrans3 trans, boolean transformUVs);
+
+    /**
+     * Applies the given transformation to this part, deciding UV transformation per polygon.
+     *
+     * @param trans        The transformation to apply.
+     * @param transformUVs Predicate selecting which polygons should transform their UVs.
+     * @return A new part with the transformed faces.
+     */
+    @NotNull
+    IPart<I, D> transform(@NotNull ITrans3 trans, @NotNull Predicate<IPolygon<D>> transformUVs);
 
     /**
      * Applies the given transformation to this part, returning a new part with the transformed faces.

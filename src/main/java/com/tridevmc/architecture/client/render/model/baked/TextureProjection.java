@@ -1,12 +1,10 @@
 package com.tridevmc.architecture.client.render.model.baked;
 
 import com.tridevmc.architecture.core.math.ITrans3;
-import com.tridevmc.architecture.core.model.mesh.IFace;
+import com.tridevmc.architecture.core.model.mesh.IMesh;
+import com.tridevmc.architecture.core.model.mesh.IPart;
 import com.tridevmc.architecture.core.model.mesh.IPolygon;
 import com.tridevmc.architecture.core.model.mesh.IPolygonData;
-import com.google.common.collect.ImmutableList;
-
-import java.util.List;
 
 public record TextureProjection(boolean base, boolean secondary) {
     public static final TextureProjection WORLD = new TextureProjection(false, false);
@@ -21,27 +19,18 @@ public record TextureProjection(boolean base, boolean secondary) {
         return false;
     }
 
-    private boolean wraps(IPolygon<?> polygon) {
-        return (polygon.getPolygonData().textureIndex() == 0 ? this.base : this.secondary) && isCurved(polygon);
+    private boolean transformsUV(IPolygon<?> polygon) {
+        // Rotating each facet's UVs independently splits a horizontal column into strips.
+        return !((polygon.getPolygonData().textureIndex() == 0 ? this.base : this.secondary) && isCurved(polygon));
     }
 
-    public <D extends IPolygonData<D>> List<IPolygon<D>> polygons(IFace<D> face, ITrans3 frame) {
-        var source = face.getPolygons();
-        if (frame.equals(ITrans3.IDENTITY)) return source;
-        if (!this.base && !this.secondary) return face.transform(frame, true).getPolygons();
-        // Rotating each facet's UVs independently splits a horizontal column into strips.
-        boolean wrap = wraps(source.getFirst());
-        var placed = face.transform(frame, !wrap).getPolygons();
-        for (int i = 1; i < source.size(); i++) {
-            if (wraps(source.get(i)) == wrap) continue;
-            // A face can share vertices between a curved band and a flat cap.
-            var other = face.transform(frame, wrap).getPolygons();
-            var result = ImmutableList.<IPolygon<D>>builderWithExpectedSize(source.size());
-            for (int j = 0; j < source.size(); j++) {
-                result.add(wraps(source.get(j)) == wrap ? placed.get(j) : other.get(j));
-            }
-            return result.build();
-        }
-        return placed;
+    public <I, D extends IPolygonData<D>> IMesh<I, D> transform(IMesh<I, D> mesh, ITrans3 frame) {
+        if (frame.equals(ITrans3.IDENTITY)) return mesh;
+        return !this.base && !this.secondary ? mesh.transform(frame, true) : mesh.transform(frame, this::transformsUV);
+    }
+
+    public <I, D extends IPolygonData<D>> IPart<I, D> transform(IPart<I, D> part, ITrans3 frame) {
+        if (frame.equals(ITrans3.IDENTITY)) return part;
+        return !this.base && !this.secondary ? part.transform(frame, true) : part.transform(frame, this::transformsUV);
     }
 }

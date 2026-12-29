@@ -4,6 +4,7 @@ import com.tridevmc.architecture.core.model.mesh.IVertex;
 import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
 import org.joml.Vector3fc;
 
 import java.util.List;
@@ -59,7 +60,7 @@ public record TextureTile(BakedQuad.MaterialInfo material, float left, float top
             }
             area += (tile.right - tile.left) * (tile.bottom - tile.top);
         }
-        return area == 1;
+        return Math.abs(area - 1F) < 1.0E-4F;
     }
 
     List<IVertex> clip(List<IVertex> vertices) {
@@ -71,8 +72,8 @@ public record TextureTile(BakedQuad.MaterialInfo material, float left, float top
     }
 
     long uv(IVertex vertex) {
-        float u = (float) ((vertex.getU() - this.left) / (this.right - this.left));
-        float v = (float) ((vertex.getV() - this.top) / (this.bottom - this.top));
+        float u = Mth.clamp((float) ((vertex.getU() - this.left) / (this.right - this.left)), 0F, 1F);
+        float v = Mth.clamp((float) ((vertex.getV() - this.top) / (this.bottom - this.top)), 0F, 1F);
         float u0 = UVPair.unpackU(this.topLeft);
         float v0 = UVPair.unpackV(this.topLeft);
         return UVPair.pack(u0 + u * (UVPair.unpackU(this.topRight) - u0) + v * (UVPair.unpackU(this.bottomLeft) - u0),

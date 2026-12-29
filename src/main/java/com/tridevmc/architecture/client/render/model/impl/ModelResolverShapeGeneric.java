@@ -9,6 +9,7 @@ import com.tridevmc.architecture.client.render.model.baked.IBakedQuadContainer;
 import com.tridevmc.architecture.client.render.model.baked.TextureProjection;
 import com.tridevmc.architecture.client.render.model.baked.TextureTile;
 import com.tridevmc.architecture.client.render.model.impl.ShapeTextures.Surface;
+import com.tridevmc.architecture.client.render.model.impl.TextureSeams.EnumLayer;
 import com.tridevmc.architecture.client.render.model.resolver.IModelResolver;
 import com.tridevmc.architecture.client.render.model.resolver.IQuadMetadataResolver;
 import com.tridevmc.architecture.client.render.model.resolver.functional.FunctionalQuadMetadataResolver;
@@ -127,10 +128,14 @@ public class ModelResolverShapeGeneric implements IModelResolver<PolygonData> {
         if (resolver == METADATA_RESOLVER) {
             var surfaces = materials == null ? SurfaceMaterials.DEFAULT : materials;
             var textures = ShapeTextures.INSTANCE;
-            var base = textures.resolve(level, pos, state, surfaces.safeBase());
-            var secondary = surfaces.isUniform() ? base
-                    : textures.resolve(level, pos, state, surfaces.safeSecondary());
-            resolver = new ShapeMaterials(base, secondary);
+            if (surfaces.isUniform()) {
+                var base = textures.resolve(level, pos, state, surfaces.safeBase(), EnumLayer.ALL);
+                resolver = new ShapeMaterials(base, base);
+            } else {
+                var base = textures.resolve(level, pos, state, surfaces.safeBase(), EnumLayer.BASE);
+                var secondary = textures.resolve(level, pos, state, surfaces.safeSecondary(), EnumLayer.SECONDARY);
+                resolver = new ShapeMaterials(base, secondary);
+            }
         }
         if (state instanceof BlockStateShape shapeState && state.getBlock() instanceof BlockWindow window) {
             var parts = window.getMeshPartsForState(level, pos, shapeState).stream().map(part -> part.getId()).toList();
