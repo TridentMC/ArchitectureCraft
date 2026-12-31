@@ -68,6 +68,10 @@ public class ClientProxy extends CommonProxy {
         return config != null && config.directGeometryUpload;
     }
 
+    public static boolean useConnectedTextures() {
+        return config != null && config.connectedTextures;
+    }
+
     public static boolean showPlacementPreview() {
         return config == null || config.showPlacementPreview;
     }

@@ -1,5 +1,6 @@
 package com.tridevmc.architecture.client.render.model.impl;
 
+import com.tridevmc.architecture.client.proxy.ClientProxy;
 import com.tridevmc.architecture.client.render.IShapeTextures;
 import com.tridevmc.architecture.client.render.model.baked.IArchitectureBakedModel;
 import com.tridevmc.architecture.client.render.model.baked.TextureTile;
@@ -42,6 +43,9 @@ public final class ShapeTextures implements IShapeTextures {
 
     Surface resolve(BlockGetter level, BlockPos pos, BlockState shape, BlockState original, EnumLayer layer) {
         var models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
+        if (!ClientProxy.useConnectedTextures()) {
+            return new Surface(models.getParticleMaterial(original));
+        }
         var state = ShapeMaterialView.fullBlock(original);
         var model = models.get(state);
         var material = model.particleMaterial();
