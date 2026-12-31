@@ -26,6 +26,7 @@ package com.tridevmc.architecture.common;
 
 import com.tridevmc.architecture.client.proxy.ClientProxy;
 import com.tridevmc.architecture.common.proxy.CommonProxy;
+import com.tridevmc.compound.drop.ModDrops;
 import com.tridevmc.compound.network.core.CompoundNetwork;
 import net.neoforged.fml.ModLoadingContext;
 import net.neoforged.fml.common.Mod;
@@ -39,6 +40,7 @@ public class ArchitectureMod {
     public static final String MOD_ID = "architecturecraft";
 
     public static final ArchitectureContent CONTENT = new ArchitectureContent();
+    public static final ModDrops DROPS = new ModDrops();
     public static ArchitectureMod INSTANCE;
 
     public static CommonProxy PROXY;
@@ -48,6 +50,7 @@ public class ArchitectureMod {
         ArchitectureMod.INSTANCE = this;
         PROXY = FMLEnvironment.getDist().isClient() ? new ClientProxy(container) : new CommonProxy();
 
+        DROPS.load();
         var modEventBus = container.getEventBus();
         modEventBus.addListener(this::onSetup);
         modEventBus.register(CONTENT);
@@ -60,6 +63,7 @@ public class ArchitectureMod {
 
     public void onSetup(FMLCommonSetupEvent e) {
         PROXY.setup(e);
+        DROPS.commonSetup();
 
         CompoundNetwork.createNetwork(ModLoadingContext.get().getActiveContainer(), "network");
     }

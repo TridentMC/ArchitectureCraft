@@ -7,6 +7,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 public record Part<I, D extends IPolygonData<D>>(I id, ImmutableList<IFace<D>> faces,
                                                  AABB bounds) implements IPart<I, D> {
@@ -31,6 +32,17 @@ public record Part<I, D extends IPolygonData<D>>(I id, ImmutableList<IFace<D>> f
         var builder = new Builder<I, D>();
         for (var f : this.faces) {
             builder.addFace(f.transform(trans, transformUVs));
+        }
+        return builder.setId(this.id).build();
+    }
+
+    @Override
+    public @NotNull IPart<I, D> transform(@NotNull ITrans3 trans, @NotNull Predicate<IPolygon<D>> transformUVs) {
+        var builder = new Builder<I, D>();
+        for (var f : this.faces) {
+            for (var transformed : f.transform(trans, transformUVs)) {
+                builder.addFace(transformed);
+            }
         }
         return builder.setId(this.id).build();
     }

@@ -1,6 +1,7 @@
 package com.tridevmc.architecture.core.model.mesh;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.Lists;
 import com.tridevmc.architecture.core.math.ITrans3;
 import com.tridevmc.architecture.core.math.IVector3;
 import com.tridevmc.architecture.core.math.IVector3Immutable;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Default implementation of {@link IFace}.
@@ -98,6 +100,38 @@ public final class Face<D extends IPolygonData<D>> implements IFace<D> {
 
     @Override
     public @NotNull IFace<D> transform(@NotNull ITrans3 trans, boolean transformUVs) {
+        return this.transformPolygons(trans, transformUVs, this.polygons);
+    }
+
+    @Override
+    public @NotNull ImmutableList<IFace<D>> transform(@NotNull ITrans3 trans, @NotNull Predicate<IPolygon<D>> transformUVs) {
+        if (this.polygons.isEmpty()) {
+            return ImmutableList.of(this.transform(trans, true));
+        }
+        boolean first = transformUVs.test(this.polygons.getFirst());
+        List<IPolygon<D>> matching = null;
+        List<IPolygon<D>> other = null;
+        for (int i = 1; i < this.polygons.size(); i++) {
+            var polygon = this.polygons.get(i);
+            boolean flag = transformUVs.test(polygon);
+            if (matching == null) {
+                if (flag == first) continue;
+                matching = Lists.newArrayListWithCapacity(this.polygons.size());
+                other = Lists.newArrayListWithCapacity(this.polygons.size());
+                matching.addAll(this.polygons.subList(0, i));
+            }
+            (flag == first ? matching : other).add(polygon);
+        }
+        if (matching == null) {
+            return ImmutableList.of(this.transform(trans, first));
+        }
+        return ImmutableList.of(
+                this.transformPolygons(trans, first, matching),
+                this.transformPolygons(trans, !first, other)
+        );
+    }
+
+    private Face<D> transformPolygons(ITrans3 trans, boolean transformUVs, List<IPolygon<D>> source) {
         var target = trans.transformNormalImmutable(this.normal);
         var project = transformUVs && DiagonalProjection.matches(this, target);
         var center = project ? trans.transformPosImmutable(IVector3.BLOCK_CENTER) : IVector3.BLOCK_CENTER;
@@ -106,7 +140,7 @@ public final class Face<D extends IPolygonData<D>> implements IFace<D> {
                 .map(v -> project ? DiagonalProjection.transform(v, trans, target, center)
                         : v.transform(this, trans, transformUVs))
                 .collect(ImmutableList.toImmutableList());
-        var transformedPolygons = this.polygons()
+        var transformedPolygons = source
                 .stream()
                 .map(p -> (Function<IFace<D>, IPolygon<D>>) diFace -> p.transform(diFace, trans, transformUVs))
                 .collect(ImmutableList.toImmutableList());

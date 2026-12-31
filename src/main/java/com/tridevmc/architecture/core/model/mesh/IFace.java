@@ -5,6 +5,7 @@ import com.tridevmc.architecture.core.math.ITrans3;
 import com.tridevmc.architecture.core.math.IVector3Immutable;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
@@ -55,6 +56,16 @@ public interface IFace<D extends IPolygonData<D>> {
      */
     @NotNull
     IFace<D> transform(@NotNull ITrans3 trans, boolean transformUVs);
+
+    /**
+     * Applies the given transformation to this face, splitting polygons when UV transform policy differs.
+     *
+     * @param trans        the transformation to apply.
+     * @param transformUVs predicate selecting which polygons should transform their UVs.
+     * @return the transformed faces.
+     */
+    @NotNull
+    ImmutableList<IFace<D>> transform(@NotNull ITrans3 trans, @NotNull Predicate<IPolygon<D>> transformUVs);
 
     /**
      * Applies the given transformation to this face, returning a new face with the transformed polygons.

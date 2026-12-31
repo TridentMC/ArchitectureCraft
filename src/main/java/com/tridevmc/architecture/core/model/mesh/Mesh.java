@@ -9,6 +9,7 @@ import com.tridevmc.architecture.core.physics.IAABBTree;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
  * Default implementation of {@link IMesh}.
@@ -58,6 +59,16 @@ public class Mesh<I, D extends IPolygonData<D>> implements IMesh<I, D> {
     @Override
     @NotNull
     public IMesh<I, D> transform(@NotNull ITrans3 trans, boolean transformUVs) {
+        var builder = new Builder<I, D>(name);
+        for (var p : this.getParts().values()) {
+            builder.addPart(p.transform(trans, transformUVs));
+        }
+        return builder.build();
+    }
+
+    @Override
+    @NotNull
+    public IMesh<I, D> transform(@NotNull ITrans3 trans, @NotNull Predicate<IPolygon<D>> transformUVs) {
         var builder = new Builder<I, D>(name);
         for (var p : this.getParts().values()) {
             builder.addPart(p.transform(trans, transformUVs));

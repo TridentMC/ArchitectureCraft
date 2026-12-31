@@ -47,6 +47,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.event.config.ModConfigEvent;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.client.event.RegisterBlockStateModels;
@@ -65,6 +66,10 @@ public class ClientProxy extends CommonProxy {
 
     public static boolean useDirectGeometryUpload() {
         return config != null && config.directGeometryUpload;
+    }
+
+    public static boolean useConnectedTextures() {
+        return config != null && config.connectedTextures;
     }
 
     public static boolean showPlacementPreview() {
@@ -94,6 +99,11 @@ public class ClientProxy extends CommonProxy {
         NeoForge.EVENT_BUS.register(ArchitectureDebugOptions.class);
         if (!FMLEnvironment.isProduction())
             NeoForge.EVENT_BUS.register(ArchitectureDebugEventListeners.class);
+    }
+
+    @SubscribeEvent
+    public void onClientSetup(FMLClientSetupEvent event) {
+        ArchitectureMod.DROPS.clientSetup();
     }
 
     @SubscribeEvent
